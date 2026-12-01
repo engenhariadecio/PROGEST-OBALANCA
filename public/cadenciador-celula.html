@@ -121,6 +121,19 @@ body[data-sit="parada"] .p-sit { background: #ff9c9c; color: #2a0000; }
 .p-con i { width: .8em; height: .8em; border-radius: 50%; background: var(--ok); display: inline-block; }
 .p-con.fora i { background: var(--erro); animation: pisca 1s infinite; }
 @keyframes pisca { 50% { opacity: .25; } }
+.p-parar { background: var(--erro-bg); border: 2px solid var(--erro); color: var(--erro); border-radius: 99px; padding: .8vh 1.6vw; font: inherit; font-weight: 800; letter-spacing: .08em; cursor: pointer; white-space: nowrap; font-size: clamp(11px, min(1.4vw, 2.4vh), 17px); }
+.p-parar.volta { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); animation: brilha 1.2s infinite; }
+@keyframes brilha { 50% { box-shadow: 0 0 0 5px rgba(38,178,71,.35); } }
+.p-parar:disabled { opacity: .5; cursor: default; }
+#motivo { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 60; background: rgba(6,14,20,.96); display: none; align-items: center; justify-content: center; padding: 20px; }
+#motivo.ativo { display: flex; }
+#motivo .cx { background: var(--card); border: 1px solid var(--linha); border-radius: 22px; padding: 3vh 3vw; width: min(760px, 96vw); text-align: center; }
+#motivo h2 { font-family: var(--display); font-size: clamp(22px, 4vw, 40px); margin: 0 0 1vh; }
+#motivo p { color: var(--t2); margin: 0 0 2vh; font-size: clamp(13px, 2vw, 18px); }
+#motivo .ops { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 2vh; }
+#motivo .ops button { background: var(--card-2); border: 1px solid var(--linha); color: var(--t1); border-radius: 14px; padding: 2.2vh 10px; font: inherit; font-weight: 700; font-size: clamp(14px, 2.2vw, 20px); cursor: pointer; }
+#motivo .ops button:active { border-color: var(--erro); background: var(--erro-bg); }
+#motivo .fechar { background: none; border: 1px solid var(--linha); color: var(--t2); border-radius: 99px; padding: 1.2vh 3vw; font: inherit; font-size: 16px; cursor: pointer; }
 .p-trava { background: var(--card); border: 1px solid var(--linha); color: var(--t3); border-radius: 99px; padding: .7vh 1.2vw; font: inherit; cursor: pointer; white-space: nowrap; max-width: 30vw; overflow: hidden; text-overflow: ellipsis; }
 
 /* Tablet em pé ou tela estreita: tudo empilhado */
@@ -254,10 +267,17 @@ body[data-sit="parada"] .p-sit { background: #ff9c9c; color: #2a0000; }
     <div class="p-fala" id="pFala">🔊 Aguardando avisos…</div>
     <button class="p-bal" id="pBal" title="Balança ligada neste tablet (cabo USB)">⚖️ <span id="pBalTxt">Conectar balança</span></button>
     <div class="p-con" id="pCon"><i></i><span id="pConTxt">Conectado</span></div>
+    <button class="p-parar" id="btnParar">⏸ PARAR CÉLULA</button>
     <button class="p-trava" id="btnTrava" title="Liberar este tablet (somente administrador)">🔒 <span id="pTabNome">Tablet</span></button>
   </div>
 </div>
 
+<div id="motivo"><div class="cx">
+  <h2>⏸ Parar a célula</h2>
+  <p>Toque no motivo. O tempo parado não conta como atraso; o administrador vê o motivo no painel.</p>
+  <div class="ops" id="motivoOps"></div>
+  <button class="fechar" id="motivoFechar">Cancelar</button>
+</div></div>
 <div id="bipe"><div class="i" id="bipeI">✅</div><div class="t" id="bipeT"></div><div class="n" id="bipeN"></div><div class="d" id="bipeD"></div><div class="s" id="bipeS"></div></div>
 <div id="simular">SIMULAÇÃO · peso <input id="simPeso" type="number" step="0.001" value="0"> kg</div>
 <div id="aviso-admin"><div class="r">📢 Aviso</div><div class="t" id="avisoTxt"></div></div>
@@ -293,7 +313,7 @@ body[data-sit="parada"] .p-sit { background: #ff9c9c; color: #2a0000; }
 </div>
 
 <script src="/js/core.js"></script>
-<script src="/js/cadc.js?v=6"></script>
+<script src="/js/cadc.js?v=9"></script>
 <script src="/js/balanca.js?v=2"></script>
 <script>
 /* ═══════════ Identidade do tablet ═══════════ */
@@ -452,6 +472,35 @@ function ativarSom() {
 }
 document.addEventListener('pointerdown', ativarSom, { capture: true });
 document.addEventListener('keydown', ativarSom, { capture: true });
+
+/* ═══════════ Parar / voltar pelo tablet ═══════════ */
+const MOTIVOS = ['Falta de material', 'Falta de peça', 'Falta de operador', 'Manutenção', 'Qualidade', 'Troca de produto', 'Reunião', 'Outro motivo'];
+$('motivoOps').innerHTML = MOTIVOS.map(m => `<button data-m="${m}">${m}</button>`).join('');
+$('motivoFechar').onclick = () => $('motivo').classList.remove('ativo');
+$('motivoOps').querySelectorAll('button').forEach(b => b.onclick = () => pararCelula(b.dataset.m));
+let mexendoPausa = false;
+async function pararCelula(motivo) {
+  if (mexendoPausa) return; mexendoPausa = true;
+  $('motivo').classList.remove('ativo');
+  try { await tab('POST', '/tablet/pausar', { device_id: DEVICE, motivo }); if (CEL) { CEL.pausada = true; CEL.pausa_motivo = motivo; CEL.pausa_inicio_seg = Cadc.agoraSeg(); CEL.pausa_fim_seg = null; } pintarParar(); consultar(); }
+  catch (e) { mostrarAviso('Não parou: ' + e.message); }
+  mexendoPausa = false;
+}
+async function voltarCelula() {
+  if (mexendoPausa) return; mexendoPausa = true;
+  try { await tab('POST', '/tablet/retomar', { device_id: DEVICE }); if (CEL) CEL.pausada = false; pintarParar(); consultar(); }
+  catch (e) { mostrarAviso('Não voltou: ' + e.message); }
+  mexendoPausa = false;
+}
+$('btnParar').onclick = () => { if (!CEL) return; if (CEL.pausada) voltarCelula(); else $('motivo').classList.add('ativo'); };
+function pintarParar() {
+  const b = $('btnParar');
+  if (!CEL) { b.style.display = 'none'; return; }
+  b.style.display = '';
+  b.disabled = !CEL.pronto;
+  b.classList.toggle('volta', !!CEL.pausada);
+  b.textContent = CEL.pausada ? '▶ VOLTAR A RODAR' : '⏸ PARAR CÉLULA';
+}
 
 /* ═══════════ Bipagem e balança no tablet ═══════════
    O leitor de código (USB/OTG ou Bluetooth) funciona como teclado: digita a série e manda Enter.
@@ -737,7 +786,7 @@ function executar(k) {
 /* ═══════════ Painel ═══════════ */
 
 function pintarFixos() {
-  try { pintarPecas(); } catch (e) { console.error(e); }
+  try { pintarPecas(); pintarParar(); } catch (e) { console.error(e); }
   $('pCel').textContent = CEL.nome;
   const od = CEL.ordem;
   if (CEL.ociosa) {
@@ -751,7 +800,7 @@ function pintarFixos() {
       ? `${CEL.turno.nome} · ${horaCurta(CEL.turno.hora_inicio)}–${horaCurta(CEL.turno.hora_fim)}` +
         (CEL.takt_min ? ` · takt ${CEL.takt_min} min` : '')
       : 'Aguardando turno') +
-      (od && od.hora_fim ? ` · até ${horaCurta(od.hora_fim)}` : '') +
+      (od && od.hora_fim ? ` · até ${horaCurta(od.hora_fim)}` : '') + (od && od.ciclos_setup ? ` · setup ${od.ciclos_setup} ciclo${od.ciclos_setup === 1 ? '' : 's'}` : '') +
       (od && od.num_op ? ` · OP ${od.num_op}` : '') + (od && od.meta ? ` · meta ${od.meta} pç` : '') +
       (CEL.ind && CEL.ind.balanca ? ` · contados ${CEL.ind.realizado}/${CEL.ind.planejado}` : '');
   }
@@ -781,6 +830,7 @@ function tique() {
   $('pFeitas').textContent = conta ? I.realizado : '—';
   let sit = null, txt = '';
   if (CEL.pausada) { sit = 'parada'; txt = '⏸ Linha parada'; }
+  else if (s.emSetup) { sit = 'ok'; txt = `Setup · ciclo ${s.ciclo} de ${s.setup}`; }
   else if (s.fase === 'rodando' || s.fase === 'intervalo') {
     if (!conta) { sit = 'ok'; txt = 'Rodando'; }
     else if (I.realizado >= I.planejado) { sit = 'ok'; txt = I.realizado > I.planejado ? 'Adiantado +' + (I.realizado - I.planejado) : 'Em dia'; }
@@ -851,8 +901,8 @@ function pintarHistorico(agora) {
   el.innerHTML = h.lista.slice(0, 150).map(c => `
     <div class="p-h ${c.concluido ? '' : 'nok'}">
       <span class="n">#${c.numero}</span><span class="h">${horaCurta(c.hora)}</span>
-      <span class="s">${c.concluido ? (c.pesados ? `✓ No prazo · ${c.pesados} pç` : '✓ Concluído') : c.atrasado ? '⏰ Atrasado' : '✕ Não concluído'}</span>
-      ${c.observacao ? `<span class="o">${escapar(c.observacao)}</span>` : (c.concluido ? '' : '<span class="o falta">Motivo não informado</span>')}
+      <span class="s">${c.setup ? '🔧 Setup' : c.concluido ? (c.pesados ? `✓ No prazo · ${c.pesados} pç` : '✓ Concluído') : c.atrasado ? '⏰ Atrasado' : '✕ Não concluído'}</span>
+      ${c.setup ? '' : c.observacao ? `<span class="o">${escapar(c.observacao)}</span>` : (c.concluido ? '' : '<span class="o falta">Motivo não informado</span>')}
       ${c.produto && c.produto !== prodAtual ? `<span class="pr">${escapar(c.produto)}</span>` : ''}
     </div>`).join('');
   el.scrollTop = 0;

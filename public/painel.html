@@ -87,15 +87,13 @@ body { margin: 0; background: var(--fundo); color: var(--t1); }
 
   <div class="rod">
     <b>Como ler:</b> <b>Planejado</b> = ciclos que a cadência (takt) já fechou até agora · <b>Realizado</b> = peças com a série bipada (e peso correto, nas células que pesam) ·
-    <b>Ciclo atrasado</b> = ciclo que fechou sem nenhuma peça pesada no prazo ·
-    <b>OEE</b> = Disponibilidade × Performance × Qualidade —
+    <b>Ciclo atrasado</b> = ciclo que fechou sem nenhuma peça registrada no prazo ·
     <b>Disponibilidade</b> = tempo rodando ÷ tempo programado (sem os intervalos) ·
-    <b>Performance</b> = peças pesadas ÷ peças que a cadência já pedia ·
-    <b>Qualidade</b> = peças com peso correto ÷ peças pesadas.
+    <b>Atendimento</b> = peças feitas ÷ peças que a cadência já pedia. (OEE fica para depois: a qualidade é inspecionada separadamente.)
   </div>
 </div>
 
-<script src="/js/cadc.js?v=6"></script>
+<script src="/js/cadc.js?v=9"></script>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -150,9 +148,7 @@ function desenhar(dados) {
   const comBal = ativas.filter(c => c.ind.balanca);
   const soma = (k, l = comBal) => l.reduce((a, c) => a + (c.ind[k] || 0), 0);
   const plan = soma('planejado'), real = soma('realizado'), atr = soma('atrasados');
-  const comB = ativas.filter(c => c.ind.oee != null);
-  const pesoT = comB.reduce((a, c) => a + Math.max(1, c.ind.tempo_programado_min), 0);
-  const oee = comB.length ? comB.reduce((a, c) => a + c.ind.oee * Math.max(1, c.ind.tempo_programado_min), 0) / pesoT : null;
+  const parada = ativas.reduce((a, c) => a + (c.ind.tempo_parado_min || 0), 0);
   const atend = plan > 0 ? real / plan * 100 : null;
   $('tot').innerHTML = [
     ['Células rodando', ativas.length, ociosas.length ? ociosas.length + ' sem programação' : 'todas programadas', ''],
@@ -160,7 +156,7 @@ function desenhar(dados) {
     ['Realizado', real, 'peças pesadas', real >= plan ? 'bom' : 'ruim'],
     ['Saldo', (real - plan > 0 ? '+' : '') + (real - plan), real >= plan ? 'no ritmo ou adiantado' : 'atrasado', real >= plan ? 'bom' : 'ruim'],
     ['Atendimento', pc(atend == null ? null : Math.round(atend * 10) / 10), 'realizado ÷ planejado', corPct(atend)],
-    ['OEE da linha', pc(oee == null ? null : Math.round(oee * 10) / 10), 'média das células', corPct(oee)],
+    ['Linha parada', parada + ' min', 'soma das pausas de hoje', parada ? 'ruim' : 'bom'],
     ['Ciclos atrasados', atr, 'sem peça no prazo do takt', atr ? 'ruim' : 'bom']
   ].map(k => `<div class="kp"><div class="r">${k[0]}</div><div class="v ${k[3]}">${k[1]}</div><div class="s">${k[2]}</div></div>`).join('');
 
@@ -195,15 +191,15 @@ function desenhar(dados) {
           ${I.modo === 'pesar' ? `<span class="tg ${I.pesos_incorretos ? 'ruim' : ''}">Peso incorreto <b>${I.pesos_incorretos}</b></span>` : I.modo === 'bipar' ? '<span class="tg">🔖 só bipagem</span>' : ''}
           <span class="tg ${I.tempo_parado_min ? 'ruim' : ''}">Parada <b>${I.tempo_parado_min} min</b></span>
         </div>
-        ${I.balanca ? '' : '<div class="semb">Célula no modo “só takt time” (ou sem faixa de série): mostra só o cadenciador. Realizado, ciclos atrasados e OEE valem para as células que bipam ou pesam.</div>'}
+        ${I.balanca ? '' : '<div class="semb">Célula no modo “só takt time” (ou sem faixa de série): mostra só o cadenciador. Realizado, ciclos atrasados e atendimento valem para as células que bipam ou pesam.</div>'}
         <div class="oee">
-          <div class="g"><div class="v ${corPct(I.oee)}">${pc(I.oee)}</div><div class="r">OEE</div></div>
+          <div class="g"><div class="v ${corPct(I.performance)}">${pc(I.performance)}</div><div class="r">ATENDIMENTO</div></div>
           <div class="f">
-            ${[['Disponibilidade', I.disponibilidade], ['Performance', I.performance], ['Qualidade', I.qualidade]].map(x =>
+            ${[['Disponibilidade', I.disponibilidade], ['Atendimento', I.performance]].map(x =>
               `<div><span>${x[0]}</span><div class="tr"><i style="width:${x[1] == null ? 0 : x[1]}%;background:${x[1] == null ? 'var(--t3)' : x[1] >= 85 ? 'var(--ok)' : x[1] >= 60 ? 'var(--alerta)' : 'var(--erro)'}"></i></div><b>${pc(x[1])}</b></div>`).join('')}
           </div>
         </div>
-        <div class="graf"><div class="r">Takt x tempo de saída de cada produto (min)</div>${Cadc.graficoSaidas(c.saidas, tp, { largura: 620, altura: 200 })}</div>
+        <div class="graf"><div class="r">Saída programada x saída real</div>${Cadc.graficoSaidas(c.saidas, c, { largura: 620, altura: 220 })}</div>
       </div>`;
     }).join('');
   }

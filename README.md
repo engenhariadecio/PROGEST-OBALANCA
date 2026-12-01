@@ -237,7 +237,7 @@ que os horários não se cruzem. Na hora de fim a produção sai da célula sozi
 na hora de início, a próxima entra sozinha, com os ciclos contando a partir da hora marcada.
 
 **Ciclo no prazo x atrasado.** Quando um ciclo fecha, o sistema confere se alguma peça daquela célula foi pesada (série bipada,
-peso correto) dentro do prazo do takt. Sem nenhuma peça, o ciclo fica no histórico como **⏰ Atrasado**; com peça, **No prazo**
+peso correto) dentro do prazo do takt. Com menos peças que o **fator de ciclo** (ex.: fator 2 e só 1 bipada), o ciclo fica no histórico como **⏰ Atrasado**; com o fator completo, **No prazo**
 (com a quantidade). O administrador ainda pode mudar a marcação ou escrever o motivo. Só vale para células com faixa de série e
 com a balança em uso — sem balança ninguém é marcado como atrasado.
 
@@ -323,6 +323,26 @@ No tablet e no cartão do PC, as caixas **Ciclo / Concluídos / Não concluídos
 ciclo** e **Peças feitas**. O fundo da célula mostra a situação: **verde** = em dia (peças feitas ≥ peças que a cadência já pedia),
 **amarelo** = atrasado, **vermelho** = linha parada. Em células no modo "só takt time" não há contagem de peças: ficam verdes
 enquanto rodam e vermelhas quando paradas.
+
+## Ciclos de setup e fim do OEE (v16)
+
+- Ao programar a célula há o campo **Ciclos de setup (não contam)**: os primeiros N ciclos da programação, enquanto a linha
+  enche (um posto depende do outro). Eles aparecem no tablet como "Setup · ciclo 2 de 3", ficam no histórico como 🔧 Setup e
+  **não entram** no planejado, na meta nem como atrasados. Peças bipadas durante o setup contam normalmente como realizado.
+  Se o takt for trocado no meio do dia, o setup não se repete.
+- **OEE removido** por enquanto: a qualidade é inspecionada depois, separadamente. O painel e o cartão mostram
+  **Disponibilidade** (tempo rodando ÷ programado) e **Atendimento** (peças feitas ÷ peças que a cadência já pedia).
+
+## Ciclo no prazo pelo fator, parada pelo tablet e gráfico programado x real (v17)
+
+- **Ciclo no prazo** só quando o número de peças bipadas no ciclo é **≥ fator de ciclo**. Fator 2 com 1 peça = ⏰ Atrasado
+  ("só 1 de 2 peças no prazo do takt"). Vale ao vivo e no histórico arquivado.
+- **Parar / voltar pelo tablet**: botão **⏸ PARAR CÉLULA** no rodapé do tablet abre a lista de motivos (falta de material,
+  peça, operador, manutenção, qualidade, troca de produto, reunião, outro); a célula fica vermelha, o tempo parado não conta
+  como atraso e o admin vê o motivo. O mesmo botão vira **▶ VOLTAR A RODAR**.
+- **Gráfico** (cartão da célula e painel) agora é **saída programada x saída real**: eixo X = 1ª, 2ª, 3ª… peça do dia;
+  eixo Y = horário. Linha amarela tracejada = hora em que cada peça deveria sair (takt, fator de ciclo e setup); linha azul =
+  hora em que saiu (bipagem). Ponto vermelho = saiu depois da hora.
 
 ## Subir no GitHub
 

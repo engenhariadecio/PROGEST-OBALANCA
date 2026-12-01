@@ -411,7 +411,7 @@ body.adm #tab-central{display:inline-block}
       <div class="cc-vistas">
         <button class="cc-vista on" id="cc-bt-ativas" onclick="cadcVista('ativas')">▶ Células ativas <b id="cc-n-ativas">0</b></button>
         <button class="cc-vista" id="cc-bt-prog" onclick="cadcVista('prog')">🗓 Programadas <b id="cc-n-prog">0</b></button>
-        <a class="cc-vista" href="/painel" target="_blank" style="text-decoration:none" title="Painel em tempo real: takt, planejado x realizado, ciclos atrasados e OEE">📺 Painel em tempo real</a>
+        <a class="cc-vista" href="/painel" target="_blank" style="text-decoration:none" title="Painel em tempo real: takt, planejado x realizado e ciclos atrasados">📺 Painel em tempo real</a>
       </div>
 
       <!-- ── células ativas ── -->
@@ -511,6 +511,7 @@ body.adm #tab-central{display:inline-block}
       <div class="form-group"><label>Operadores</label><input id="cc-o-oper" type="number" min="0" step="1" oninput="cadcProgDica()"></div>
       <div class="form-group"><label>Horas por operador</label><input id="cc-o-horas" type="number" min="0" step="0.5" oninput="cadcProgDica()"></div>
       <div class="form-group"><label>Meta do dia (pç)</label><input id="cc-o-meta" type="number" min="0" step="1" placeholder="opcional"></div>
+      <div class="form-group"><label>Ciclos de setup (não contam)</label><input id="cc-o-setup" type="number" min="0" max="500" step="1" placeholder="0" title="Ciclos do início até a linha rodar 100 %: não entram no planejado, na meta nem como atrasados"></div>
     </div>
     <div class="cc-dica" id="cc-o-cap-dica"></div>
     <div class="form-group"><label>Observação</label><input id="cc-o-obs" maxlength="500" placeholder="Ex.: aguardando material, setup às 9h…"></div>
@@ -591,7 +592,7 @@ body.adm #tab-central{display:inline-block}
 <div class="cc-modal" id="cc-m-graf">
   <div class="cx larga">
     <div class="cc-ci-topo">
-      <h3>📈 Takt x tempo de saída — <span id="cc-gr-nome"></span></h3>
+      <h3>📈 Saída programada x real — <span id="cc-gr-nome"></span></h3>
       <a class="btn-sm btn-blue" href="/painel" target="_blank" style="text-decoration:none">📺 Abrir painel</a>
       <button class="btn-sm btn-ghost" onclick="cadcFechaModal('cc-m-graf')">Fechar</button>
     </div>
@@ -793,7 +794,7 @@ function exportarCSV() {
   await carregarHistorico();
 })();
 </script>
-<script src="/js/cadc.js?v=6"></script>
+<script src="/js/cadc.js?v=9"></script>
 <script>
 /* ═══════════ Cadenciador central — painel do administrador ═══════════ */
 const CC = '/cadenciador-central';
@@ -923,7 +924,7 @@ function cadcDesenharCelulas() {
           </select></label>
         <button class="btn-sm btn-ghost" onclick="cadcPesoProduto(${c.produto ? c.produto.id : 0})" title="Peso padrão e tolerância deste produto" ${c.produto ? '' : 'disabled'}>⚖️ Peso do produto</button>
         <button class="btn-sm btn-blue" onclick="cadcPesagens(${c.id})" title="Ver todas as pesagens: série, peso e hora">📋 Pesagens</button>
-        <button class="btn-sm btn-blue" onclick="cadcGrafico(${c.id})" title="Gráfico de linha: tempo de saída de cada produto (pela balança) contra o takt, ao longo do dia">📈 Gráfico takt x saída</button>
+        <button class="btn-sm btn-blue" onclick="cadcGrafico(${c.id})" title="Gráfico de linha: tempo de saída de cada produto (pela bipagem/balança) contra o takt, ao longo do dia">📈 Gráfico takt x saída</button>
       </div>
 
       <div class="cc-campos">
@@ -1020,6 +1021,7 @@ function cadcVivo() {
       const okEl = document.getElementById('cc-ok-' + c.id);
       let sit = '', txt = 'parado ' + Cadc.curto(c.tempo_parado_seg);
       if (c.pausada) { sit = 'parada'; txt = '⏸ linha parada'; }
+      else if (s.emSetup) { sit = 'ok'; txt = `🔧 setup · ciclo ${s.ciclo} de ${s.setup} (não conta)`; }
       else if (s.fase === 'rodando' || s.fase === 'intervalo') {
         if (!conta) sit = 'ok';
         else if (I.realizado >= I.planejado) { sit = 'ok'; txt = I.realizado > I.planejado ? `adiantado +${I.realizado - I.planejado}` : 'em dia'; }
@@ -1035,7 +1037,7 @@ function cadcVivo() {
 
 /* Faixa "Pesagem" do cartão: peças pesadas x meta x cadência, peso do produto e balança da célula. */
 function ccPesTxt(c, s) {
-  if (c.modo_contagem === 'takt') return '⏱ Modo <b>só takt time</b>: esta célula funciona só com o cadenciador e não conta peça. Para contar o realizado, marcar ciclo atrasado e calcular o OEE, escolha <b>Só bipar a série</b> ou <b>Bipar + pesar</b>.';
+  if (c.modo_contagem === 'takt') return '⏱ Modo <b>só takt time</b>: esta célula funciona só com o cadenciador e não conta peça. Para contar o realizado e marcar ciclo atrasado, escolha <b>Só bipar a série</b> ou <b>Bipar + pesar</b>.';
   const soBipe = c.modo_contagem === 'bipar';
   const pz = c.pesagem || { ok: 0, nok: 0 }, kg = n => Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
   const I = c.ind, pc = v => v == null ? '—' : String(v).replace('.', ',') + '%';
@@ -1052,7 +1054,7 @@ function ccPesTxt(c, s) {
   if (pz.ultima) l1.push(`última ${pz.ultima.slice(0, 5)}`);
   const tp = I ? (I.takt_peca_min || I.takt_min) : 0;
   const l15 = I ? [`Takt <b>${String(I.takt_min).replace('.', ',')} min</b>` + (I.pecas_por_ciclo > 1 ? ` (${I.pecas_por_ciclo} pç/ciclo = ${String(tp).replace('.', ',')} min/pç)` : '') + (I.takt_real_min != null ? ` · real <b class="${I.takt_real_min > tp * 1.05 ? 'neg' : 'pos'}">${String(I.takt_real_min).replace('.', ',')} min/pç</b>` : ''),
-    `OEE <b>${pc(I.oee)}</b> (disp. ${pc(I.disponibilidade)} · perf. ${pc(I.performance)} · qual. ${pc(I.qualidade)})`] : [];
+    `Disponibilidade <b>${pc(I.disponibilidade)}</b> · atendimento <b>${pc(I.performance)}</b>` + (I.tempo_parado_min ? ` · parada <b>${I.tempo_parado_min} min</b>` : '')] : [];
   const l2 = [soBipe ? '🔖 Modo <b>só bipar</b>: conta pela série, sem conferir peso' : p.peso_kg ? `Peso do produto <b>${kg(p.peso_kg)} kg</b>${p.peso_tol_kg != null ? ' ± ' + kg(p.peso_tol_kg) : ''}` : '<span class="neg">produto sem peso cadastrado</span>',
     o.serie_inicial ? `recebe as séries <b>${soNum(o.serie_inicial)}</b> a <b>${soNum(o.serie_final) || '?'}</b>` : '<span class="neg">sem faixa de série: não recebe leitura</span>',
     c.modo_contagem === 'pesar' ? 'balança ligada no tablet (desta ou de outra célula)' : 'bipagem no tablet (desta ou de outra célula)'];
@@ -1080,8 +1082,8 @@ function cadcGraficoRender() {
      <span class="badge ${I.takt_real_min != null && I.takt_real_min > tp * 1.05 ? 'red' : 'green'}">Takt real ${fm(I.takt_real_min)} min/pç</span>
      <span class="badge green">${sd.length - acima} dentro do takt</span>
      <span class="badge red">${acima} acima do takt</span>
-     <span style="color:var(--text2);font-size:12px">Tempo de saída = tempo útil desde a peça anterior (sem intervalos e sem linha parada).</span>`;
-  document.getElementById('cc-gr-corpo').innerHTML = Cadc.graficoSaidas(sd, tp, { largura: 1000, altura: 380 });
+     <span style="color:var(--text2);font-size:12px">Linha amarela = hora em que cada peça deveria sair (takt e fator de ciclo); linha azul = hora em que saiu (bipagem).</span>`;
+  document.getElementById('cc-gr-corpo').innerHTML = Cadc.graficoSaidas(sd, c, { largura: 1000, altura: 380 });
 }
 
 function cadcDesenharTablets() {
@@ -1216,6 +1218,7 @@ function ccProgLinha(c) {
   ];
   const l2 = [];
   if (o.meta != null) l2.push(`Meta <b>${fmtNum(o.meta)} pç</b>`);
+  if (o.ciclos_setup > 0) l2.push(`Setup <b>${o.ciclos_setup} ciclo${o.ciclos_setup === 1 ? '' : 's'}</b> (não contam)`);
   if (o.operadores != null) l2.push(`👷 <b>${o.operadores}</b> oper.${o.horas_operador ? ` × ${fmtNum(o.horas_operador)} h = <b>${fmtH(horas)}</b>` : ''}`);
   if (cap != null) l2.push(`capacidade <b>${fmtNum(cap)} pç</b>`);
   if (o.cod_decio) l2.push(`cód. <b>${esc(o.cod_decio)}</b>`);
@@ -1336,7 +1339,7 @@ function ccTurnosAgora() {
 async function cadcProgramar(celNome) {
   await ccRecarregarCadastros();
   ccOrdemEdit = null;
-  ['cc-o-celula', 'cc-o-produto', 'cc-o-takt', 'cc-o-op', 'cc-o-si', 'cc-o-sf', 'cc-o-oper', 'cc-o-horas', 'cc-o-meta', 'cc-o-obs', 'cc-o-hi', 'cc-o-hf', 'cc-o-hf2'].forEach(i => ccS(i, ''));
+  ['cc-o-celula', 'cc-o-produto', 'cc-o-takt', 'cc-o-op', 'cc-o-si', 'cc-o-sf', 'cc-o-oper', 'cc-o-horas', 'cc-o-meta', 'cc-o-obs', 'cc-o-hi', 'cc-o-hf', 'cc-o-hf2', 'cc-o-setup'].forEach(i => ccS(i, ''));
   document.getElementById('cc-o-bloco-fim').style.display = 'none';
   document.getElementById('cc-o-rep').checked = false;
   document.getElementById('cc-o-titulo').textContent = '＋ Programar célula';
@@ -1367,7 +1370,7 @@ async function cadcProgEditar(id) {
   ccS('cc-o-hi', o.hora_inicio ? String(o.hora_inicio).slice(0, 5) : ''); ccS('cc-o-hf', o.hora_fim ? String(o.hora_fim).slice(0, 5) : ''); ccS('cc-o-hf2', o.hora_fim ? String(o.hora_fim).slice(0, 5) : '');
   document.getElementById('cc-o-bloco-fim').style.display = rodando ? '' : 'none';
   ccS('cc-o-op', o.num_op); ccS('cc-o-si', o.serie_inicial); ccS('cc-o-sf', o.serie_final);
-  ccS('cc-o-oper', o.operadores); ccS('cc-o-horas', o.horas_operador); ccS('cc-o-meta', o.meta); ccS('cc-o-obs', o.obs);
+  ccS('cc-o-oper', o.operadores); ccS('cc-o-horas', o.horas_operador); ccS('cc-o-meta', o.meta); ccS('cc-o-obs', o.obs); ccS('cc-o-setup', o.ciclos_setup || '');
   document.getElementById('cc-o-rep').checked = !!o.repetir;
   document.getElementById('cc-o-tabs-bloco').style.display = rodando ? 'none' : '';
   if (!rodando) cadcProgTablets(o.tablets || []);
@@ -1473,7 +1476,7 @@ async function cadcProgSalvar() {
   };
   if (!rodando) Object.assign(corpo, {
     celula_nome: ccV('cc-o-celula'), produto_id: Number(ccV('cc-o-produto')) || null, turno_id: Number(ccV('cc-o-turno')) || null,
-    takt_min: ccV('cc-o-takt'), data: ccV('cc-o-data'), hora_inicio: ccV('cc-o-hi'), hora_fim: ccV('cc-o-hf'),
+    takt_min: ccV('cc-o-takt'), data: ccV('cc-o-data'), hora_inicio: ccV('cc-o-hi'), hora_fim: ccV('cc-o-hf'), ciclos_setup: ccV('cc-o-setup') || 0,
     tablets: [...document.querySelectorAll('#cc-o-tabs input:checked')].map(i => Number(i.value))
   });
   if (rodando) corpo.hora_fim = ccV('cc-o-hf2');
@@ -1753,7 +1756,7 @@ function cadcCiclosRender(rolar) {
       const k = `${l.rodada}-${l.numero}`;
       const sit = l.estado === 'encerrado'
         ? `<label><input type="checkbox" ${l.concluido ? 'checked' : ''} onchange="cadcCicloSalvar(${l.rodada},${l.numero},{concluido:this.checked})">
-             <span class="badge ${l.concluido ? 'green' : 'red'}">${l.concluido ? (l.pesados ? 'No prazo' : 'Concluído') : l.atrasado ? '⏰ Atrasado' : 'Não concluído'}</span></label>`
+             <span class="badge ${l.concluido ? 'green' : 'red'}">${/^Setup/.test(l.observacao || '') ? '🔧 Setup' : l.concluido ? (l.pesados ? 'No prazo' : 'Concluído') : l.atrasado ? '⏰ Atrasado' : 'Não concluído'}</span></label>`
         : `<span class="badge ${l.estado === 'andamento' ? 'blue' : ''}" style="${l.estado === 'futuro' ? 'color:var(--text2)' : ''}">${l.estado === 'andamento' ? 'Em andamento' : 'A fazer'}</span>`;
       const cls = l.estado !== 'encerrado' ? l.estado : (l.concluido ? '' : 'nok');
       return grupo + `<tr class="${cls}" id="cc-ci-l-${k}">
