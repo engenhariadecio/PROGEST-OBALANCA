@@ -82,6 +82,9 @@ body[data-sit] .p-sit { display: inline-block; }
 body[data-sit="ok"] .p-sit { background: #5cf0b0; color: #06140B; }
 body[data-sit="atraso"] .p-sit { background: #ffd34d; color: #2a2000; }
 body[data-sit="parada"] .p-sit { background: #ff9c9c; color: #2a0000; }
+/* peças perdidas por parada de linha: sempre em vermelho, ao lado da situação */
+.p-sit-parada, body[data-sit] .p-sit-parada { display: none; background: #e03b3b; color: #fff; }
+.p-sit-parada.tem, body[data-sit] .p-sit-parada.tem { display: inline-block; }
 
 .p-hist { display: flex; flex-direction: column; }
 .p-hist .r { padding: 1.3vh 1.2vw 1vh; border-bottom: 1px solid var(--linha); flex: none; }
@@ -235,7 +238,7 @@ body[data-sit="parada"] .p-sit { background: #ff9c9c; color: #2a0000; }
 <div id="painel">
   <div class="p-topo">
     <div style="min-width:0">
-      <span class="p-cel" id="pCel">—</span><span class="p-sit" id="pSit"></span>
+      <span class="p-cel" id="pCel">—</span><span class="p-sit" id="pSit"></span><span class="p-sit p-sit-parada" id="pSitParada"></span>
       <div class="p-produto" id="pProduto">—</div>
       <div class="p-turno" id="pTurno">—</div>
     </div>
@@ -724,6 +727,7 @@ function aplicar(r, t0, t1) {
   if (!r.celula) {
     PRECISA_BALANCA = false; PECAS = [];
     delete document.body.dataset.sit;
+    $('pSitParada').classList.remove('tem');
     const estavaPreso = !!CEL;
     CEL = null; FALAS = []; ultimoOff = null;
     if (!$('escolha').classList.contains('ativo')) {
@@ -833,6 +837,7 @@ function tique() {
   $('pMeta').textContent = meta || '—';
   $('pFeitas').textContent = conta ? I.realizado : '—';
   $('pFeitasSub').innerHTML = I ? `<span class="am">atrasadas <b>${conta ? I.atraso : '—'}</b></span><span class="vm">por parada <b>${I.atraso_parada}</b></span>` : '';
+  $('pFeitasSub').style.display = I ? '' : 'none';
   let sit = null, txt = '';
   if (CEL.pausada) { sit = 'parada'; txt = '⏸ Linha parada'; }
   else if (s.emSetup) { sit = 'ok'; txt = `Setup · ciclo ${s.ciclo} de ${s.setup}`; }
@@ -843,6 +848,9 @@ function tique() {
   }
   if (sit) document.body.dataset.sit = sit; else delete document.body.dataset.sit;
   $('pSit').textContent = txt;
+  const porParada = I ? I.atraso_parada || 0 : 0;
+  $('pSitParada').textContent = porParada ? `⏸ Por parada −${porParada}` : '';
+  $('pSitParada').classList.toggle('tem', porParada > 0 && !!sit);
   pintarHistorico(agora);
   requestAnimationFrame(ajustarNumero);
 
