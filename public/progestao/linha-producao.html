@@ -207,6 +207,11 @@ body.pcp .cel-card input,body.pcp .cel-card select,body.pcp .chave{pointer-event
 .cc-card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:11px;box-shadow:inset 3px 0 0 var(--accent)}
 .cc-card.pausada{border-color:rgba(242,109,109,.6);box-shadow:inset 3px 0 0 var(--red)}
 .cc-card.fora{box-shadow:inset 3px 0 0 var(--border)}
+/* Fundo pela situação: verde em dia · amarelo atrasado · vermelho linha parada */
+.cc-card.sit-ok{background:linear-gradient(180deg,rgba(38,178,71,.22),rgba(38,178,71,.10)),var(--panel);border-color:rgba(38,178,71,.55)}
+.cc-card.sit-atraso{background:linear-gradient(180deg,rgba(245,197,66,.26),rgba(245,197,66,.10)),var(--panel);border-color:rgba(245,197,66,.6);box-shadow:inset 3px 0 0 var(--yellow)}
+.cc-card.sit-parada{background:linear-gradient(180deg,rgba(242,109,109,.28),rgba(242,109,109,.10)),var(--panel);border-color:rgba(242,109,109,.7);box-shadow:inset 3px 0 0 var(--red)}
+.cc-card.sit-atraso .cc-vivo>div:nth-child(3) b{color:var(--yellow)} .cc-card.sit-ok .cc-vivo>div:nth-child(3) b{color:var(--accent)} .cc-card.sit-parada .cc-vivo>div:nth-child(3) b{color:var(--red)}
 .cc-cab{display:flex;align-items:center;gap:8px}
 .cc-cab strong{font-size:16px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cc-ico{background:transparent;border:1px solid var(--border);color:var(--text2);border-radius:6px;padding:4px 8px;cursor:pointer;font-size:12px}
@@ -904,8 +909,8 @@ function cadcDesenharCelulas() {
           <span id="cc-pr-rot-${c.id}">Próximo ciclo</span><b id="cc-pr-${c.id}">--:--</b>
           <div class="cc-pbar"><i id="cc-pb-${c.id}"></i></div>
         </div>
-        <div>Ciclo<b id="cc-ci-${c.id}">—</b><small id="cc-ok-${c.id}"></small></div>
-        <div>Tempo parado<b id="cc-tp-${c.id}">${Cadc.curto(c.tempo_parado_seg)}</b><small>hoje, nesta contagem</small></div>
+        <div>Meta do dia<b id="cc-meta-${c.id}">—</b><small>Deveria estar no ciclo <span id="cc-ci-${c.id}">—</span></small></div>
+        <div>Peças feitas<b id="cc-fe-${c.id}">—</b><small id="cc-ok-${c.id}">parado ${Cadc.curto(c.tempo_parado_seg)}</small></div>
       </div>
 
       <div class="cc-pes">
@@ -1008,10 +1013,20 @@ function cadcVivo() {
       const pr = document.getElementById('cc-pr-' + c.id);
       pr.textContent = val; pr.classList.toggle('longo', val.length > 5);
       document.getElementById('cc-pb-' + c.id).style.width = Math.min(100, Math.max(0, pct)) + '%';
-      const hh = Cadc.historico(c, agora);
+      const I = c.ind || null, conta = !!(I && I.balanca);
+      const meta = I ? I.meta : (c.ordem && c.ordem.meta > 0 ? Math.round(c.ordem.meta) : s.total);
+      document.getElementById('cc-meta-' + c.id).textContent = meta || '—';
+      document.getElementById('cc-fe-' + c.id).textContent = conta ? I.realizado : '—';
       const okEl = document.getElementById('cc-ok-' + c.id);
-      okEl.textContent = `✓ ${hh.ok} concl. · ✕ ${hh.nok} não`;
-      okEl.style.color = hh.nok ? 'var(--red)' : 'var(--text2)';
+      let sit = '', txt = 'parado ' + Cadc.curto(c.tempo_parado_seg);
+      if (c.pausada) { sit = 'parada'; txt = '⏸ linha parada'; }
+      else if (s.fase === 'rodando' || s.fase === 'intervalo') {
+        if (!conta) sit = 'ok';
+        else if (I.realizado >= I.planejado) { sit = 'ok'; txt = I.realizado > I.planejado ? `adiantado +${I.realizado - I.planejado}` : 'em dia'; }
+        else { sit = 'atraso'; txt = `atrasado −${I.planejado - I.realizado} (deveria ter ${I.planejado})`; }
+      }
+      okEl.textContent = txt;
+      card.classList.toggle('sit-ok', sit === 'ok'); card.classList.toggle('sit-atraso', sit === 'atraso'); card.classList.toggle('sit-parada', sit === 'parada');
       const pe = document.getElementById('cc-pes-' + c.id);
       if (pe) pe.innerHTML = ccPesTxt(c, s);
     } catch (e) { console.error('cadc vivo', c.id, e); }

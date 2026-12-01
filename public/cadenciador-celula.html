@@ -67,6 +67,19 @@ body { margin: 0; overflow: hidden; background: var(--fundo); color: var(--t1); 
 .p-num.nok .v { color: var(--t3); }
 .p-num.nok.tem .v { color: var(--erro); }
 .p-num.nok.tem { border-color: var(--erro-bd); }
+/* Situação da célula pintada no fundo: verde = em dia, amarelo = atrasado, vermelho = linha parada */
+body[data-sit="ok"] { background: #0a3a1e; }
+body[data-sit="atraso"] { background: #4a3a05; }
+body[data-sit="parada"] { background: #4a1010; }
+body[data-sit] #painel .p-caixa { background: rgba(0,0,0,.28); border-color: rgba(255,255,255,.12); }
+body[data-sit="ok"] #pFeitasCx .v { color: #5cf0b0; }
+body[data-sit="atraso"] #pFeitasCx .v { color: #ffd34d; } body[data-sit="atraso"] #pFeitasCx { border-color: rgba(255,211,77,.5); }
+body[data-sit="parada"] #pFeitasCx .v { color: #ff9c9c; }
+.p-sit { display: none; font-size: clamp(10px, 1.6vh, 14px); font-weight: 800; letter-spacing: .14em; text-transform: uppercase; padding: .35em .9em; border-radius: 99px; margin-left: .8vw; vertical-align: middle; }
+body[data-sit] .p-sit { display: inline-block; }
+body[data-sit="ok"] .p-sit { background: #5cf0b0; color: #06140B; }
+body[data-sit="atraso"] .p-sit { background: #ffd34d; color: #2a2000; }
+body[data-sit="parada"] .p-sit { background: #ff9c9c; color: #2a0000; }
 
 .p-hist { display: flex; flex-direction: column; }
 .p-hist .r { padding: 1.3vh 1.2vw 1vh; border-bottom: 1px solid var(--linha); flex: none; }
@@ -207,7 +220,7 @@ body { margin: 0; overflow: hidden; background: var(--fundo); color: var(--t1); 
 <div id="painel">
   <div class="p-topo">
     <div style="min-width:0">
-      <span class="p-cel" id="pCel">—</span>
+      <span class="p-cel" id="pCel">—</span><span class="p-sit" id="pSit"></span>
       <div class="p-produto" id="pProduto">—</div>
       <div class="p-turno" id="pTurno">—</div>
     </div>
@@ -225,9 +238,9 @@ body { margin: 0; overflow: hidden; background: var(--fundo); color: var(--t1); 
     </div>
 
     <div class="p-nums">
-      <div class="p-caixa p-num"><div class="r">Ciclo</div><div class="v num"><span id="pCiclo">0</span><small>/<span id="pTotal">0</span></small></div></div>
-      <div class="p-caixa p-num ok"><div class="r">Concluídos</div><div class="v num" id="pOk">0</div></div>
-      <div class="p-caixa p-num nok" id="pNokCx"><div class="r">Não concl.</div><div class="v num" id="pNok">0</div></div>
+      <div class="p-caixa p-num"><div class="r">Meta do dia</div><div class="v num" id="pMeta">0</div></div>
+      <div class="p-caixa p-num"><div class="r">Deveria estar no ciclo</div><div class="v num"><span id="pCiclo">0</span><small>/<span id="pTotal">0</span></small></div></div>
+      <div class="p-caixa p-num ok" id="pFeitasCx"><div class="r">Peças feitas</div><div class="v num" id="pFeitas">0</div></div>
     </div>
 
     <div class="p-caixa p-hist">
@@ -659,6 +672,7 @@ function aplicar(r, t0, t1) {
 
   if (!r.celula) {
     PRECISA_BALANCA = false; PECAS = [];
+    delete document.body.dataset.sit;
     const estavaPreso = !!CEL;
     CEL = null; FALAS = []; ultimoOff = null;
     if (!$('escolha').classList.contains('ativo')) {
@@ -760,6 +774,20 @@ function tique() {
   caixa.classList.remove('pausa', 'alerta', 'apagado');
   $('pTotal').textContent = s.total;
   $('pCiclo').textContent = s.ciclo;
+  // Meta do dia, peças feitas e a cor de fundo (verde em dia · amarelo atrasado · vermelho linha parada)
+  const I = CEL.ind || null, conta = !!(I && I.balanca);
+  const meta = I ? I.meta : (CEL.ordem && CEL.ordem.meta > 0 ? Math.round(CEL.ordem.meta) : s.total);
+  $('pMeta').textContent = meta || '—';
+  $('pFeitas').textContent = conta ? I.realizado : '—';
+  let sit = null, txt = '';
+  if (CEL.pausada) { sit = 'parada'; txt = '⏸ Linha parada'; }
+  else if (s.fase === 'rodando' || s.fase === 'intervalo') {
+    if (!conta) { sit = 'ok'; txt = 'Rodando'; }
+    else if (I.realizado >= I.planejado) { sit = 'ok'; txt = I.realizado > I.planejado ? 'Adiantado +' + (I.realizado - I.planejado) : 'Em dia'; }
+    else { sit = 'atraso'; txt = 'Atrasado −' + (I.planejado - I.realizado); }
+  }
+  if (sit) document.body.dataset.sit = sit; else delete document.body.dataset.sit;
+  $('pSit').textContent = txt;
   pintarHistorico(agora);
   requestAnimationFrame(ajustarNumero);
 
@@ -814,9 +842,6 @@ function tique() {
 let histAssin = '';
 function pintarHistorico(agora) {
   const h = Cadc.historico(CEL, agora);
-  $('pOk').textContent = h.ok;
-  $('pNok').textContent = h.nok;
-  $('pNokCx').classList.toggle('tem', h.nok > 0);
   const assin = CEL.id + ':' + (CEL.sinal || CEL.versao) + ':' + h.lista.length;
   if (assin === histAssin) return;
   histAssin = assin;

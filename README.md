@@ -317,6 +317,13 @@ cadenciador sem código aparecem na lista e ganham o código ao serem editados. 
 passam a contar em peças (ciclos × fator); o takt por peça (takt ÷ fator) é o que o gráfico e o "takt real" comparam.
 API: `GET/PUT/DELETE /api/produtos-cadastro`.
 
+## Tela da célula: meta do dia e cor da situação (v15)
+
+No tablet e no cartão do PC, as caixas **Ciclo / Concluídos / Não concluídos** deram lugar a **Meta do dia**, **Deveria estar no
+ciclo** e **Peças feitas**. O fundo da célula mostra a situação: **verde** = em dia (peças feitas ≥ peças que a cadência já pedia),
+**amarelo** = atrasado, **vermelho** = linha parada. Em células no modo "só takt time" não há contagem de peças: ficam verdes
+enquanto rodam e vermelhas quando paradas.
+
 ## Subir no GitHub
 
 ```bash
