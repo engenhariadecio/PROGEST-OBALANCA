@@ -62,7 +62,6 @@
     <button class="aba" role="tab" data-p="celulas"  aria-selected="false">Células</button>
     <button class="aba" role="tab" data-p="colabs"   aria-selected="false">Colaboradores</button>
     <button class="aba" role="tab" data-p="crachas"  aria-selected="false">Crachás NFC</button>
-    <button class="aba" role="tab" data-p="produtos" aria-selected="false">Produtos</button>
     <button class="aba" role="tab" data-p="usuarios" aria-selected="false">Usuários</button>
     <button class="aba" role="tab" data-p="params"   aria-selected="false">Parâmetros</button>
   </div>
@@ -117,20 +116,6 @@
   </section>
 
   <!-- ══════════ TAKT ══════════ -->
-  <!-- ══════════ PRODUTOS PRODUÇÃO ══════════ -->
-  <section class="painel" id="p-produtos" role="tabpanel" hidden>
-    <p class="sub">Cadastro completo do produto: códigos e valores do ProGestão, mais <strong>takt time</strong>, <strong>fator de ciclo</strong> (peças que saem a cada ciclo) e <strong>peso</strong> para o cadenciador e a balança. Tudo num lugar só.</p>
-    <div class="barra-acoes">
-      <button class="btn btn-primario btn-sm" onclick="abrirProduto()">Novo produto</button>
-      <input class="controle busca" id="buscaProduto" placeholder="Buscar por código ou descrição…">
-      <label class="chave" style="align-self:center"><input type="checkbox" id="soCadenciador"><span class="chave-tri"></span><span class="chave-txt">Só os do cadenciador</span></label>
-      <a class="btn btn-fantasma btn-sm empurra" href="/api/export/takt">Exportar takts</a>
-    </div>
-    <div class="cartao"><div class="tabela-wrap" style="max-height:640px;overflow-y:auto">
-      <table><thead><tr><th>Cód. Décio</th><th>Descrição</th><th>Cód. Intelbras</th><th style="width:110px">Takt (min)</th><th style="width:90px">Peças/ciclo</th><th style="width:120px">Peso (kg)</th><th>Célula</th><th style="width:100px">Cadenciador</th><th style="width:140px"></th></tr></thead>
-      <tbody id="corpoProdutos"></tbody></table>
-    </div></div>
-  </section>
 
   <!-- ══════════ USUÁRIOS ══════════ -->
   <section class="painel" id="p-usuarios" role="tabpanel" hidden>
@@ -192,7 +177,7 @@
 <script src="/js/core.js"></script>
 <script>
 /* ═══════════ Estado ═══════════ */
-let TURNOS = [], CELULAS = [], COLABS = [], CRACHAS = [], PRODUTOS = [], USUARIOS = [];
+let TURNOS = [], CELULAS = [], COLABS = [], CRACHAS = [], USUARIOS = [];
 
 /* ═══════════ Abas ═══════════ */
 document.querySelectorAll('.aba').forEach(aba => {
@@ -506,112 +491,6 @@ async function excluirCracha(id) {
 
 /* ══════════════════ TAKT TIMES ══════════════════ */
 
-/* ══════════════════ PRODUTOS (cadastro único) ══════════════════ */
-
-let PROD_TURNOS = [];
-async function carregarProdutos() {
-  const r = await API.get('/api/produtos-cadastro').catch(() => ({ turnos: [], produtos: [] }));
-  PROD_TURNOS = r.turnos || []; PRODUTOS = r.produtos || [];
-  renderProdutos();
-}
-const fmtNum = (v, c = 3) => v == null ? '—' : Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: c });
-function renderProdutos() {
-  const busca = document.getElementById('buscaProduto').value.toLowerCase();
-  const soCad = document.getElementById('soCadenciador').checked;
-  const lista = PRODUTOS.filter(p => (!soCad || p.cad_id) && (!busca ||
-    (p.cod_decio || '').toLowerCase().includes(busca) || (p.descricao || '').toLowerCase().includes(busca) ||
-    (p.nome_cadenciador || '').toLowerCase().includes(busca) || (p.cod_intelbras || '').toLowerCase().includes(busca)));
-  const c = document.getElementById('corpoProdutos');
-  c.innerHTML = lista.length ? lista.map((p, i) => `
-    <tr>
-      <td><code class="codigo">${escapar(p.cod_decio || '—')}</code></td>
-      <td class="destaque">${escapar(p.descricao || '—')}${p.nome_cadenciador && p.nome_cadenciador !== p.descricao ? `<div style="font-size:11px;color:var(--t3)">cadenciador: ${escapar(p.nome_cadenciador)}</div>` : ''}</td>
-      <td class="num">${escapar(p.cod_intelbras || '—')}</td>
-      <td class="num">${p.takt_min != null ? fmtNum(p.takt_min) : '—'}${Object.keys(p.takt_turnos || {}).length ? ' <span class="selo selo-info" title="Tem takt diferente em algum turno">turno</span>' : ''}</td>
-      <td class="num">${p.cad_id ? (p.pecas_por_ciclo > 1 ? `<b>${p.pecas_por_ciclo}</b>` : '1') : '—'}</td>
-      <td class="num">${p.peso_kg ? '⚖ ' + fmtNum(p.peso_kg) + (p.peso_tol_kg != null ? ' ± ' + fmtNum(p.peso_tol_kg) : '') : '—'}</td>
-      <td>${escapar(p.celula_nome || '—')}</td>
-      <td>${p.cad_id ? `<span class="selo ${p.ativo_cadenciador ? 'selo-ok' : 'selo-neutro'}">${p.ativo_cadenciador ? 'Ativo' : 'Inativo'}</span>` : '<span class="selo selo-neutro">sem takt</span>'}</td>
-      <td><button class="btn btn-fantasma btn-xs" onclick="abrirProduto(${i})">Editar</button>
-          <button class="btn btn-erro btn-xs" onclick="excluirProduto(${i})">Excluir</button></td>
-    </tr>`).join('') : '<tr><td colspan="9" class="vazio">Nenhum produto encontrado.</td></tr>';
-}
-document.getElementById('buscaProduto').oninput = renderProdutos;
-document.getElementById('soCadenciador').onchange = renderProdutos;
-
-function abrirProduto(i) {
-  const p = i == null ? {} : (PRODUTOS[i] || {});
-  const novo = i == null;
-  const opc = ['<option value="">Sem célula fixa</option>', ...CELULAS.map(c =>
-    `<option value="${c.id}" ${p.celula_id === c.id ? 'selected' : ''}>${escapar(c.nome)}</option>`)].join('');
-  const tt = p.takt_turnos || {};
-  modal(novo ? 'Novo produto' : 'Editar produto', `
-    <div class="grade-form">
-      <div class="campo campo-full" style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--t3);font-weight:800">Identificação (ProGestão)</div>
-      <div class="campo"><label class="rotulo" for="ppDecio">Código Décio <span class="obrig">*</span></label>
-        <input class="controle" id="ppDecio" value="${escapar(p.cod_decio || '')}"></div>
-      <div class="campo"><label class="rotulo" for="ppIntel">Código Intelbras</label>
-        <input class="controle" id="ppIntel" value="${escapar(p.cod_intelbras || '')}"></div>
-      <div class="campo campo-full"><label class="rotulo" for="ppDesc">Descrição <span class="obrig">*</span></label>
-        <input class="controle" id="ppDesc" value="${escapar(p.descricao || '')}" placeholder="RACK MRD 8U 470MM"></div>
-      <div class="campo"><label class="rotulo" for="ppCat">Categoria</label>
-        <input class="controle" id="ppCat" value="${escapar(p.categoria || '')}"></div>
-      <div class="campo"><label class="rotulo" for="ppValor">Valor (R$)</label>
-        <input class="controle" type="number" step="0.01" id="ppValor" value="${p.valor ?? 0}"></div>
-      <div class="campo"><label class="rotulo" for="ppMin">Minutos reportados</label>
-        <input class="controle" type="number" step="0.01" id="ppMin" value="${p.minutos_reportados ?? 0}"></div>
-      <div class="campo"><label class="rotulo" for="ppHora">Hora reportada</label>
-        <input class="controle" type="number" step="0.0001" id="ppHora" value="${p.hora_reportado ?? 0}"></div>
-
-      <div class="campo campo-full" style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--t3);font-weight:800;margin-top:10px;padding-top:12px;border-top:1px solid var(--linha)">Cadenciador e balança</div>
-      <div class="campo"><label class="rotulo" for="cpTakt">Takt time padrão (min por ciclo)</label>
-        <input class="controle" type="number" step="0.001" min="0.001" id="cpTakt" value="${p.takt_min ?? ''}" placeholder="vazio = não roda no cadenciador"></div>
-      <div class="campo"><label class="rotulo" for="cpFator">Fator de ciclo (peças por ciclo)</label>
-        <input class="controle" type="number" step="1" min="1" max="50" id="cpFator" value="${p.pecas_por_ciclo ?? 1}"></div>
-      <div class="campo campo-full" style="font-size:12px;color:var(--t3);margin-top:-6px">Exemplo: no MRD 8U saem 2 peças a cada ciclo, então o fator é 2. O planejado, a meta e o takt por peça passam a considerar isso.</div>
-      <div class="campo"><label class="rotulo" for="cpPeso">Peso do produto (kg)</label>
-        <input class="controle" type="number" step="0.001" min="0" id="cpPeso" value="${p.peso_kg ?? ''}" placeholder="vazio = não confere peso"></div>
-      <div class="campo"><label class="rotulo" for="cpPesoTol">Tolerância ± (kg)</label>
-        <input class="controle" type="number" step="0.001" min="0" id="cpPesoTol" value="${p.peso_tol_kg ?? ''}" placeholder="vazio = 2 % (mín. 0,050)"></div>
-      <div class="campo"><label class="rotulo" for="cpCel">Célula fixa (opcional)</label>
-        <select class="controle" id="cpCel">${opc}</select></div>
-      <div class="campo"><label class="rotulo" for="cpOrdem">Ordem na lista</label>
-        <input class="controle" type="number" id="cpOrdem" value="${p.ordem ?? 0}"></div>
-      <div class="campo campo-full"><label class="rotulo" for="cpNome">Nome no cadenciador (vazio = usa a descrição)</label>
-        <input class="controle" id="cpNome" value="${escapar(p.nome_cadenciador && p.nome_cadenciador !== p.descricao ? p.nome_cadenciador : '')}" placeholder="${escapar(p.descricao || '')}"></div>
-      ${PROD_TURNOS.length ? `<div class="campo campo-full" style="font-size:12px;color:var(--t2)">Takt diferente em algum turno (opcional — vazio usa o padrão):</div>
-      ${PROD_TURNOS.map(t => `<div class="campo"><label class="rotulo" for="tt${t.id}">${escapar(t.nome)}</label>
-        <input class="controle" type="number" step="0.001" min="0.001" id="tt${t.id}" value="${tt[t.id] ?? ''}" placeholder="padrão"></div>`).join('')}` : ''}
-      <div class="campo campo-full"><label class="chave"><input type="checkbox" id="cpAtivo" ${p.ativo_cadenciador !== false || !p.cad_id ? 'checked' : ''}>
-        <span class="chave-tri"></span><span class="chave-txt">Ativo no cadenciador (aparece para programar células)</span></label></div>
-    </div>`, async () => {
-    const corpo = {
-      prod_id: p.prod_id || null, cad_id: p.cad_id || null,
-      cod_decio: val('ppDecio'), cod_intelbras: val('ppIntel') || null, descricao: val('ppDesc'),
-      categoria: val('ppCat') || null, valor: parseFloat(val('ppValor')) || 0,
-      minutos_reportados: parseFloat(val('ppMin')) || 0, hora_reportado: parseFloat(val('ppHora')) || 0,
-      takt_min: val('cpTakt'), pecas_por_ciclo: parseInt(val('cpFator'), 10) || 1,
-      peso_kg: val('cpPeso') === '' ? null : parseFloat(val('cpPeso')),
-      peso_tol_kg: val('cpPesoTol') === '' ? null : parseFloat(val('cpPesoTol')),
-      celula_id: val('cpCel') ? Number(val('cpCel')) : null, ordem: Number(val('cpOrdem')) || 0,
-      nome_cadenciador: val('cpNome') || null, ativo_cadenciador: chk('cpAtivo'),
-      takt_turnos: Object.fromEntries(PROD_TURNOS.map(t => [t.id, val('tt' + t.id)]))
-    };
-    if (!corpo.cod_decio || !corpo.descricao) return avisoErro('Código Décio e descrição são obrigatórios.');
-    if (corpo.takt_min !== '' && !(parseFloat(corpo.takt_min) > 0)) return avisoErro('Takt deve ser maior que zero (ou vazio).');
-    if (corpo.pecas_por_ciclo < 1) return avisoErro('Fator de ciclo deve ser 1 ou mais.');
-    const r = await tentar(() => API.put('/api/produtos-cadastro', corpo), 'Produto salvo.');
-    if (r) { fecharModal('modal'); carregarProdutos(); }
-  });
-}
-async function excluirProduto(i) {
-  const p = PRODUTOS[i]; if (!p) return;
-  if (!confirm(`Excluir o produto ${p.cod_decio || ''} ${p.descricao || ''}?\n\nSe ele já rodou no cadenciador, prefira desativar.`)) return;
-  const q = [p.prod_id ? 'prod_id=' + p.prod_id : '', p.cad_id ? 'cad_id=' + p.cad_id : ''].filter(Boolean).join('&');
-  const r = await tentar(() => API.del('/api/produtos-cadastro?' + q), 'Produto excluído.');
-  if (r) carregarProdutos();
-}
-
 /* ══════════════════ USUÁRIOS ══════════════════ */
 
 async function carregarUsuarios() {
@@ -702,7 +581,7 @@ document.getElementById('btnSalvarParams').onclick = async () => {
 
   await Promise.all([
     carregarCelulas(), carregarColabs(), carregarCrachas(),
-    carregarProdutos(), carregarUsuarios(), carregarParams()
+    carregarUsuarios(), carregarParams()
   ]);
 
   const hash = location.hash.slice(1);

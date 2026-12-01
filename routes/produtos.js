@@ -7,18 +7,18 @@ const { requireAuth } = require('../middleware/auth');
    Junta o produto do ProGestão (prod_produtos: códigos, descrição, valor, minutos)
    com o produto do cadenciador (cad_produtos: takt, peso, fator de ciclo, célula),
    ligados pelo código Décio. Um único formulário cadastra tudo.                  */
-const { requireAdmin } = require('../middleware/auth');
 const chave = v => String(v == null ? '' : v).trim().toUpperCase();
 
 router.get('/produtos-cadastro', requireAuth, async (_req, res) => {
   try {
-    const [pp, cp, tt, tur] = await Promise.all([
+    const [pp, cp, tt, tur, cel] = await Promise.all([
       pool.query('SELECT * FROM prod_produtos ORDER BY descricao'),
       pool.query(`SELECT p.*, p.takt_min::float AS takt_min, p.peso_kg::float AS peso_kg, p.peso_tol_kg::float AS peso_tol_kg,
                          GREATEST(1, COALESCE(p.pecas_por_ciclo, 1)) AS pecas_por_ciclo, c.nome AS celula_nome
                     FROM cad_produtos p LEFT JOIN celulas c ON c.id = p.celula_id ORDER BY p.ordem, p.nome`),
       pool.query('SELECT produto_id, turno_id, takt_min::float AS takt_min FROM cad_takt_turno'),
-      pool.query('SELECT id, nome FROM turnos WHERE ativo = TRUE ORDER BY hora_inicio')
+      pool.query('SELECT id, nome FROM turnos WHERE ativo = TRUE ORDER BY hora_inicio'),
+      pool.query('SELECT id, nome FROM celulas ORDER BY nome')
     ]);
     const porCod = new Map();
     for (const c of cp.rows) if (chave(c.cod_decio)) porCod.set(chave(c.cod_decio), c);
@@ -38,7 +38,7 @@ router.get('/produtos-cadastro', requireAuth, async (_req, res) => {
     });
     const lista = pp.rows.map(p => { const c = porCod.get(chave(p.cod_decio)); if (c) usados.add(c.id); return linha(p, c); });
     for (const c of cp.rows) if (!usados.has(c.id)) lista.push(linha(null, c));
-    res.json({ turnos: tur.rows, produtos: lista });
+    res.json({ turnos: tur.rows, celulas: cel.rows, produtos: lista });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -110,11 +110,11 @@ async function salvarCadastro(req, res) {
     res.status(500).json({ error: e.message });
   } finally { client.release(); }
 }
-router.post('/produtos-cadastro', requireAdmin, salvarCadastro);
-router.put('/produtos-cadastro', requireAdmin, salvarCadastro);
+router.post('/produtos-cadastro', requireAuth, salvarCadastro);
+router.put('/produtos-cadastro', requireAuth, salvarCadastro);
 
 /* DELETE /api/produtos-cadastro?prod_id=&cad_id= — apaga as duas partes */
-router.delete('/produtos-cadastro', requireAdmin, async (req, res) => {
+router.delete('/produtos-cadastro', requireAuth, async (req, res) => {
   try {
     if (req.query.prod_id) await pool.query('DELETE FROM prod_produtos WHERE id=$1', [req.query.prod_id]);
     if (req.query.cad_id) await pool.query('DELETE FROM cad_produtos WHERE id=$1', [req.query.cad_id]);

@@ -308,7 +308,7 @@ Treino sem balança: `/cadenciador/celula?simular` mostra um campo de peso simul
 
 ## Cadastro único de produtos e fator de ciclo (v13)
 
-A aba **Takt Times** da Administração foi removida. Tudo fica na aba **Produtos**: códigos Décio/Intelbras, descrição, categoria,
+As abas **Takt Times** e **Produtos** da Administração foram removidas. Tudo fica em **ProGestão › Produtos**: códigos Décio/Intelbras, descrição, categoria,
 valor e minutos (ProGestão) **e** takt time padrão, takt por turno, **fator de ciclo (peças por ciclo)**, peso e tolerância, célula
 fixa e ativo no cadenciador. O produto do ProGestão e o do cadenciador ficam ligados pelo **código Décio**; produtos antigos do
 cadenciador sem código aparecem na lista e ganham o código ao serem editados. Takt vazio = o produto não roda no cadenciador.

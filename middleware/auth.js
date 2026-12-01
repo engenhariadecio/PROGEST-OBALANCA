@@ -28,7 +28,7 @@ function requireAdmin(req, res, next) {
  * uma URL ou chamando a API direto, o usuário não vê nem altera o resto.
  */
 const PCP_PAGINAS = ['/login', '/progestao/producao', '/progestao/linha-producao', '/progestao/produtos', '/progestao/produto-estrutura', '/painel'];
-const PCP_API_LEITURA = /^\/api\/(me|cadenciador-central\/painel|prod-planos|prod-apontamentos|prod-apontamentos-detalhados|prod-produtos|prod-celulas|linha-producao|prod-estrutura-resumo|prod-estrutura-listas|fotos\/produto|fotos\/estrutura|fotos\/arquivo)(\/|$|\?)/;   // fotos: só as dos produtos
+const PCP_API_LEITURA = /^\/api\/(me|cadenciador-central\/painel|produtos-cadastro|prod-planos|prod-apontamentos|prod-apontamentos-detalhados|prod-produtos|prod-celulas|linha-producao|prod-estrutura-resumo|prod-estrutura-listas|fotos\/produto|fotos\/estrutura|fotos\/arquivo)(\/|$|\?)/;   // fotos: só as dos produtos
 const PCP_API_LIVRE = /^\/api\/(logout|login)$/;
 
 function restringirPcp(req, res, next) {

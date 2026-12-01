@@ -182,7 +182,7 @@ a{color:var(--accent)}
       <div class="kpi blue"><div class="lbl">Produtos cadastrados</div><div class="val" id="kpi-total">0</div></div>
       <div class="kpi green"><div class="lbl">Com tempo reportado</div><div class="val" id="kpi-tempo">0</div></div>
       <div class="kpi yellow"><div class="lbl">Sem tempo reportado</div><div class="val" id="kpi-semtempo">0</div></div>
-      <div class="kpi orange"><div class="lbl">Categorias</div><div class="val" id="kpi-cats">0</div></div>
+      <div class="kpi orange"><div class="lbl">No cadenciador (com takt)</div><div class="val" id="kpi-cad">0</div></div>
     </div>
 
     <div class="pcp-aviso">👁 Perfil <strong>PCP</strong>: acesso somente para visualização dos produtos.</div>
@@ -201,6 +201,19 @@ a{color:var(--accent)}
         <div class="form-group"><label>Min. Reportados</label><input type="number" id="prod-min" step="0.01" min="0"></div>
         <div class="form-group"><label>Hora Reportada</label><input type="number" id="prod-hora" step="0.0001" min="0"></div>
       </div>
+      <div class="card-title" style="font-size:13px;margin-top:4px">⏱ Cadenciador e balança <span style="font-weight:400;color:var(--text2);font-size:11px;margin-left:8px">takt vazio = o produto não roda no cadenciador</span></div>
+      <div class="form-row">
+        <div class="form-group"><label>Takt time padrão (min por ciclo)</label><input type="number" id="prod-takt" step="0.001" min="0.001" placeholder="vazio = sem cadenciador"></div>
+        <div class="form-group"><label>Fator de ciclo (peças por ciclo)</label><input type="number" id="prod-fator" step="1" min="1" max="50" value="1" title="Ex.: MRD 8U saem 2 peças a cada ciclo → 2"></div>
+        <div class="form-group"><label>Peso do produto (kg)</label><input type="number" id="prod-peso" step="0.001" min="0" placeholder="vazio = não confere peso"></div>
+        <div class="form-group"><label>Tolerância ± (kg)</label><input type="number" id="prod-tol" step="0.001" min="0" placeholder="vazio = 2 % (mín. 0,050)"></div>
+        <div class="form-group"><label>Célula fixa (opcional)</label><select id="prod-cel"><option value="">Sem célula fixa</option></select></div>
+        <div class="form-group"><label>Ordem na lista</label><input type="number" id="prod-ordem" step="1" value="0"></div>
+        <div class="form-group"><label>Nome no cadenciador</label><input type="text" id="prod-nome-cad" placeholder="vazio = usa a descrição"></div>
+        <div class="form-group"><label>Ativo no cadenciador</label><select id="prod-ativo-cad"><option value="1">Sim</option><option value="0">Não</option></select></div>
+      </div>
+      <div class="form-row" id="prod-takt-turnos" style="display:none"></div>
+      <div style="font-size:11px;color:var(--text2);margin:-4px 0 12px">Fator de ciclo: no MRD 8U saem 2 peças a cada ciclo → fator 2. Planejado, meta e takt por peça passam a considerar isso. Takt por turno: vazio usa o padrão.</div>
       <div id="fotos-prod" style="margin-bottom:14px"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn-sm btn-accent" onclick="salvarProduto()">💾 Salvar Produto</button>
@@ -217,7 +230,7 @@ a{color:var(--accent)}
       </div>
       <div style="overflow-x:auto">
         <table>
-          <thead><tr><th>Foto</th><th>Cód. Décio</th><th>Cód. Intel.</th><th>Descrição</th><th>Categoria</th><th>Valor</th><th>Min.</th><th>Hora</th><th>Ações</th></tr></thead>
+          <thead><tr><th>Foto</th><th>Cód. Décio</th><th>Cód. Intel.</th><th>Descrição</th><th>Categoria</th><th>Valor</th><th>Min.</th><th>Hora</th><th>Takt</th><th>Pç/ciclo</th><th>Peso</th><th>Célula</th><th>Ações</th></tr></thead>
           <tbody id="tb-produtos"></tbody>
         </table>
       </div>
@@ -229,7 +242,7 @@ a{color:var(--accent)}
 
 <script src="/js/fotos.js"></script>
 <script>
-let usuarioAtual = null, produtos = [], fotosProd = {}, resumoEst = {};
+let usuarioAtual = null, produtos = [], fotosProd = {}, resumoEst = {}, TURNOS = [], CELULAS = [];
 const galProd = Fotos.galeria('#fotos-prod', { entidade: 'produto', titulo: 'Fotos do produto' });
 
 async function api(url, opts = {}) {
@@ -261,7 +274,17 @@ async function loadUser() {
 async function logout() { await fetch('/api/logout', { method:'POST' }); location.href = '/login'; }
 
 async function carregar() {
-  [produtos, fotosProd, resumoEst] = await Promise.all([api('/prod-produtos').catch(() => []), Fotos.mapa('produto'), api('/prod-estrutura-resumo').catch(() => ({}))]);
+  let cad;
+  [cad, fotosProd, resumoEst] = await Promise.all([api('/produtos-cadastro').catch(() => ({ produtos: [], turnos: [], celulas: [] })), Fotos.mapa('produto'), api('/prod-estrutura-resumo').catch(() => ({}))]);
+  TURNOS = cad.turnos || []; CELULAS = cad.celulas || [];
+  // cada linha junta o produto do ProGestão (prod_id) com o do cadenciador (cad_id), ligados pelo código Décio
+  produtos = (cad.produtos || []).map((p, i) => ({ ...p, id: p.prod_id, _i: i }));
+  const selCel = document.getElementById('prod-cel'), vc = selCel.value;
+  selCel.innerHTML = '<option value="">Sem célula fixa</option>' + CELULAS.map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('');
+  selCel.value = vc;
+  const tt = document.getElementById('prod-takt-turnos');
+  tt.style.display = TURNOS.length ? '' : 'none';
+  if (TURNOS.length && !tt.children.length) tt.innerHTML = TURNOS.map(t => `<div class="form-group"><label>Takt no ${esc(t.nome)} (min)</label><input type="number" step="0.001" min="0.001" id="prod-tt-${t.id}" placeholder="padrão"></div>`).join('');
   const sel = document.getElementById('prod-f-cat'), v = sel.value;
   const cats = [...new Set(produtos.map(p => p.categoria).filter(Boolean))].sort();
   sel.innerHTML = '<option value="">Todas categorias</option>' + cats.map(c => `<option>${esc(c)}</option>`).join('');
@@ -270,7 +293,7 @@ async function carregar() {
   document.getElementById('kpi-total').textContent = produtos.length;
   document.getElementById('kpi-tempo').textContent = comTempo;
   document.getElementById('kpi-semtempo').textContent = produtos.length - comTempo;
-  document.getElementById('kpi-cats').textContent = cats.length;
+  document.getElementById('kpi-cad').textContent = produtos.filter(p => p.cad_id && p.ativo_cadenciador).length;
   renderProdutos();
 }
 
@@ -279,7 +302,7 @@ function filtrados() {
   const cat = document.getElementById('prod-f-cat').value;
   return produtos.filter(p =>
     (!cat || p.categoria === cat) &&
-    (!q || (p.cod_decio||'').toLowerCase().includes(q) || (p.cod_intelbras||'').toLowerCase().includes(q) || (p.descricao||'').toLowerCase().includes(q)));
+    (!q || (p.cod_decio||'').toLowerCase().includes(q) || (p.cod_intelbras||'').toLowerCase().includes(q) || (p.descricao||'').toLowerCase().includes(q) || (p.nome_cadenciador||'').toLowerCase().includes(q)));
 }
 
 function botaoEstrutura(p) {
@@ -293,76 +316,89 @@ function renderProdutos() {
   const tb = document.getElementById('tb-produtos');
   const lista = filtrados();
   document.getElementById('prod-total').textContent = lista.length;
-  if (!lista.length) { tb.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--text2);padding:24px">Nenhum produto.</td></tr>'; return; }
+  if (!lista.length) { tb.innerHTML = '<tr><td colspan="13" style="text-align:center;color:var(--text2);padding:24px">Nenhum produto.</td></tr>'; return; }
   tb.innerHTML = lista.map(p => `<tr>
-    <td>${Fotos.miniaturas(fotosProd[p.id], { max:1 })}</td>
-    <td><strong>${esc(p.cod_decio||'-')}</strong></td>
+    <td>${p.id ? Fotos.miniaturas(fotosProd[p.id], { max:1 }) : ''}</td>
+    <td><strong>${esc(p.cod_decio||'-')}</strong>${p.id ? '' : '<div style="font-size:10px;color:var(--orange)">só no cadenciador — edite e informe o código</div>'}</td>
     <td>${esc(p.cod_intelbras||'-')}</td>
-    <td>${esc(p.descricao||'-')}</td>
+    <td>${esc(p.descricao||'-')}${p.nome_cadenciador && p.nome_cadenciador !== p.descricao ? `<div style="font-size:10px;color:var(--text2)">cadenciador: ${esc(p.nome_cadenciador)}</div>` : ''}</td>
     <td>${esc(p.categoria||'-')}</td>
-    <td>${fmtNum(p.valor)}</td>
-    <td>${fmtNum(p.minutos_reportados)}</td>
+    <td>${p.id ? fmtNum(p.valor) : '-'}</td>
+    <td>${p.id ? fmtNum(p.minutos_reportados) : '-'}</td>
     <td>${Number(p.hora_reportado) > 0 ? fmtNum(p.hora_reportado) : '<span class="sem-tempo">sem tempo</span>'}</td>
+    <td>${p.takt_min != null ? fmtNum(p.takt_min) + ' min' + (Object.keys(p.takt_turnos || {}).length ? ' <span class="est-n" title="takt diferente em algum turno">turno</span>' : '') + (p.ativo_cadenciador ? '' : ' <span class="est-nc">inativo</span>') : '<span class="sem-tempo">sem takt</span>'}</td>
+    <td>${p.cad_id ? (p.pecas_por_ciclo > 1 ? '<strong>' + p.pecas_por_ciclo + '</strong>' : '1') : '-'}</td>
+    <td>${p.peso_kg ? '⚖ ' + fmtNum(p.peso_kg) + (p.peso_tol_kg != null ? ' ± ' + fmtNum(p.peso_tol_kg) : '') : '-'}</td>
+    <td>${esc(p.celula_nome||'-')}</td>
     <td style="white-space:nowrap">
-      ${botaoEstrutura(p)}
-      <button class="btn-sm btn-blue" onclick="editarProduto(${p.id})" style="padding:4px 8px;font-size:11px">✏️</button>
-      <button class="btn-sm btn-red" onclick="excluirProduto(${p.id})" style="padding:4px 8px;font-size:11px">🗑️</button>
+      ${p.id ? botaoEstrutura(p) : ''}
+      <button class="btn-sm btn-blue" onclick="editarProduto(${p._i})" style="padding:4px 8px;font-size:11px">✏️</button>
+      <button class="btn-sm btn-red" onclick="excluirProduto(${p._i})" style="padding:4px 8px;font-size:11px">🗑️</button>
     </td>
   </tr>`).join('');
 }
 
+const v = id => document.getElementById(id).value;
 async function salvarProduto() {
+  const i = document.getElementById('prod-edit-id').value;
+  const atual = i !== '' ? produtos[Number(i)] : null;
   const body = {
-    cod_decio: document.getElementById('prod-decio').value.trim(),
-    cod_intelbras: document.getElementById('prod-intelbras').value.trim(),
-    descricao: document.getElementById('prod-desc').value.trim(),
-    categoria: document.getElementById('prod-cat').value,
-    valor: parseFloat(document.getElementById('prod-valor').value || 0),
-    minutos_reportados: parseFloat(document.getElementById('prod-min').value || 0),
-    hora_reportado: parseFloat(document.getElementById('prod-hora').value || 0)
+    prod_id: atual ? atual.prod_id : null, cad_id: atual ? atual.cad_id : null,
+    cod_decio: v('prod-decio').trim(), cod_intelbras: v('prod-intelbras').trim() || null, descricao: v('prod-desc').trim(),
+    categoria: v('prod-cat') || null, valor: parseFloat(v('prod-valor') || 0),
+    minutos_reportados: parseFloat(v('prod-min') || 0), hora_reportado: parseFloat(v('prod-hora') || 0),
+    takt_min: v('prod-takt').trim(), pecas_por_ciclo: parseInt(v('prod-fator'), 10) || 1,
+    peso_kg: v('prod-peso') === '' ? null : parseFloat(v('prod-peso')), peso_tol_kg: v('prod-tol') === '' ? null : parseFloat(v('prod-tol')),
+    celula_id: v('prod-cel') ? Number(v('prod-cel')) : null, ordem: parseInt(v('prod-ordem'), 10) || 0,
+    nome_cadenciador: v('prod-nome-cad').trim() || null, ativo_cadenciador: v('prod-ativo-cad') === '1',
+    takt_turnos: Object.fromEntries(TURNOS.map(t => [t.id, v('prod-tt-' + t.id)]))
   };
   if (!body.cod_decio) return toast('Informe o código Décio', 'error');
   if (!body.descricao) return toast('Informe a descrição', 'error');
-  const editId = document.getElementById('prod-edit-id').value;
+  if (body.takt_min !== '' && !(parseFloat(body.takt_min) > 0)) return toast('Takt deve ser maior que zero (ou vazio)', 'error');
+  if (body.pecas_por_ciclo < 1) return toast('Fator de ciclo deve ser 1 ou mais', 'error');
   try {
-    const salvo = editId
-      ? await api('/prod-produtos/' + editId, { method:'PUT', body })
-      : await api('/prod-produtos', { method:'POST', body });
-    await galProd.salvar(salvo.id);
-    toast(editId ? 'Produto atualizado!' : 'Produto criado!');
+    const salvo = await api('/produtos-cadastro', { method:'PUT', body });
+    await galProd.salvar(salvo.prod_id);
+    toast(atual ? 'Produto atualizado!' : 'Produto criado!');
     limparProduto();
     await carregar();
   } catch(e) { toast('Erro: ' + e.message, 'error'); }
 }
 function limparProduto() {
-  ['prod-edit-id','prod-decio','prod-intelbras','prod-desc','prod-cat','prod-valor','prod-min','prod-hora'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  ['prod-edit-id','prod-decio','prod-intelbras','prod-desc','prod-cat','prod-valor','prod-min','prod-hora','prod-takt','prod-peso','prod-tol','prod-cel','prod-nome-cad'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  TURNOS.forEach(t => { const el = document.getElementById('prod-tt-' + t.id); if (el) el.value = ''; });
+  document.getElementById('prod-fator').value = '1'; document.getElementById('prod-ordem').value = '0'; document.getElementById('prod-ativo-cad').value = '1';
   document.getElementById('prod-titulo').textContent = '🗂️ Cadastro de Produtos';
   galProd.limpar();
 }
-function editarProduto(id) {
-  const p = produtos.find(x => x.id === id); if (!p) return;
-  document.getElementById('prod-edit-id').value = p.id;
-  document.getElementById('prod-decio').value = p.cod_decio || '';
-  document.getElementById('prod-intelbras').value = p.cod_intelbras || '';
-  document.getElementById('prod-desc').value = p.descricao || '';
-  document.getElementById('prod-cat').value = p.categoria || '';
-  document.getElementById('prod-valor').value = p.valor || '';
-  document.getElementById('prod-min').value = p.minutos_reportados || '';
-  document.getElementById('prod-hora').value = p.hora_reportado || '';
-  document.getElementById('prod-titulo').textContent = '✏️ Editar Produto — ' + (p.cod_decio || '');
-  galProd.carregar(p.id);
+function editarProduto(i) {
+  const p = produtos[i]; if (!p) return;
+  const set = (id, val) => { document.getElementById(id).value = val == null ? '' : val; };
+  set('prod-edit-id', i);
+  set('prod-decio', p.cod_decio); set('prod-intelbras', p.cod_intelbras); set('prod-desc', p.descricao); set('prod-cat', p.categoria);
+  set('prod-valor', p.valor || ''); set('prod-min', p.minutos_reportados || ''); set('prod-hora', p.hora_reportado || '');
+  set('prod-takt', p.takt_min); set('prod-fator', p.pecas_por_ciclo || 1); set('prod-peso', p.peso_kg); set('prod-tol', p.peso_tol_kg);
+  set('prod-cel', p.celula_id || ''); set('prod-ordem', p.ordem || 0); set('prod-nome-cad', p.nome_cadenciador && p.nome_cadenciador !== p.descricao ? p.nome_cadenciador : '');
+  set('prod-ativo-cad', p.cad_id && !p.ativo_cadenciador ? '0' : '1');
+  TURNOS.forEach(t => set('prod-tt-' + t.id, (p.takt_turnos || {})[t.id]));
+  document.getElementById('prod-titulo').textContent = '✏️ Editar Produto — ' + (p.cod_decio || p.descricao || '');
+  if (p.id) galProd.carregar(p.id); else galProd.limpar();
   window.scrollTo({ top:0, behavior:'smooth' });
 }
-async function excluirProduto(id) {
-  if (!confirm('Excluir este produto?')) return;
-  try { await api('/prod-produtos/' + id, { method:'DELETE' }); toast('Produto excluído'); await carregar(); }
+async function excluirProduto(i) {
+  const p = produtos[i]; if (!p) return;
+  if (!confirm(`Excluir o produto ${p.cod_decio || ''} ${p.descricao || ''}?` + (p.cad_id ? '\n\nSe ele já rodou no cadenciador, prefira marcar "Ativo no cadenciador: Não".' : ''))) return;
+  const q = [p.prod_id ? 'prod_id=' + p.prod_id : '', p.cad_id ? 'cad_id=' + p.cad_id : ''].filter(Boolean).join('&');
+  try { await api('/produtos-cadastro?' + q, { method:'DELETE' }); toast('Produto excluído'); await carregar(); }
   catch(e) { toast('Erro: ' + e.message, 'error'); }
 }
 function exportarCSV() {
   const lista = filtrados();
   if (!lista.length) return toast('Nada para exportar', 'warn');
-  const cab = ['Cód. Décio','Cód. Intelbras','Descrição','Categoria','Valor','Min. Reportados','Hora Reportada'];
-  const linhas = lista.map(p => [p.cod_decio||'', p.cod_intelbras||'', p.descricao||'', p.categoria||'', p.valor||0, p.minutos_reportados||0, p.hora_reportado||0]);
+  const cab = ['Cód. Décio','Cód. Intelbras','Descrição','Categoria','Valor','Min. Reportados','Hora Reportada','Takt (min)','Peças por ciclo','Peso (kg)','Tolerância (kg)','Célula'];
+  const n = x => x == null ? '' : String(x).replace('.', ',');
+  const linhas = lista.map(p => [p.cod_decio||'', p.cod_intelbras||'', p.descricao||'', p.categoria||'', n(p.valor||0), n(p.minutos_reportados||0), n(p.hora_reportado||0), n(p.takt_min), p.cad_id ? p.pecas_por_ciclo : '', n(p.peso_kg), n(p.peso_tol_kg), p.celula_nome||'']);
   const csv = [cab, ...linhas].map(r => r.map(c => `"${String(c).replace(/"/g,'""')}"`).join(';')).join('\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type:'text/csv;charset=utf-8' }));
