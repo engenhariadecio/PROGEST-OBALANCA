@@ -3,6 +3,128 @@ const router = express.Router();
 const { pool } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 
+/* ===================== PRODUTOS — CADASTRO ÚNICO (admin) =====================
+   Junta o produto do ProGestão (prod_produtos: códigos, descrição, valor, minutos)
+   com o produto do cadenciador (cad_produtos: takt, peso, fator de ciclo, célula),
+   ligados pelo código Décio. Um único formulário cadastra tudo.                  */
+const { requireAdmin } = require('../middleware/auth');
+const chave = v => String(v == null ? '' : v).trim().toUpperCase();
+
+router.get('/produtos-cadastro', requireAuth, async (_req, res) => {
+  try {
+    const [pp, cp, tt, tur] = await Promise.all([
+      pool.query('SELECT * FROM prod_produtos ORDER BY descricao'),
+      pool.query(`SELECT p.*, p.takt_min::float AS takt_min, p.peso_kg::float AS peso_kg, p.peso_tol_kg::float AS peso_tol_kg,
+                         GREATEST(1, COALESCE(p.pecas_por_ciclo, 1)) AS pecas_por_ciclo, c.nome AS celula_nome
+                    FROM cad_produtos p LEFT JOIN celulas c ON c.id = p.celula_id ORDER BY p.ordem, p.nome`),
+      pool.query('SELECT produto_id, turno_id, takt_min::float AS takt_min FROM cad_takt_turno'),
+      pool.query('SELECT id, nome FROM turnos WHERE ativo = TRUE ORDER BY hora_inicio')
+    ]);
+    const porCod = new Map();
+    for (const c of cp.rows) if (chave(c.cod_decio)) porCod.set(chave(c.cod_decio), c);
+    const taktTurno = new Map();
+    for (const t of tt.rows) { if (!taktTurno.has(t.produto_id)) taktTurno.set(t.produto_id, {}); taktTurno.get(t.produto_id)[t.turno_id] = t.takt_min; }
+    const usados = new Set();
+    const linha = (p, c) => ({
+      prod_id: p ? p.id : null, cad_id: c ? c.id : null,
+      cod_decio: (p && p.cod_decio) || (c && c.cod_decio) || '',
+      cod_intelbras: p ? p.cod_intelbras : null, descricao: (p && p.descricao) || (c && c.nome) || '',
+      categoria: p ? p.categoria : null, valor: p ? Number(p.valor || 0) : null,
+      minutos_reportados: p ? Number(p.minutos_reportados || 0) : null, hora_reportado: p ? Number(p.hora_reportado || 0) : null,
+      nome_cadenciador: c ? c.nome : null, takt_min: c ? c.takt_min : null, pecas_por_ciclo: c ? c.pecas_por_ciclo : 1,
+      peso_kg: c ? c.peso_kg : null, peso_tol_kg: c ? c.peso_tol_kg : null,
+      celula_id: c ? c.celula_id : null, celula_nome: c ? c.celula_nome : null, ordem: c ? c.ordem : 0,
+      ativo_cadenciador: c ? c.ativo !== false : false, takt_turnos: c ? (taktTurno.get(c.id) || {}) : {}
+    });
+    const lista = pp.rows.map(p => { const c = porCod.get(chave(p.cod_decio)); if (c) usados.add(c.id); return linha(p, c); });
+    for (const c of cp.rows) if (!usados.has(c.id)) lista.push(linha(null, c));
+    res.json({ turnos: tur.rows, produtos: lista });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+/* POST /api/produtos-cadastro  e  PUT /api/produtos-cadastro — salva as duas partes de uma vez.
+   body: { prod_id?, cad_id?, cod_decio, cod_intelbras, descricao, categoria, valor, minutos_reportados, hora_reportado,
+           takt_min (vazio = sem cadenciador), pecas_por_ciclo, peso_kg, peso_tol_kg, celula_id, ordem, ativo_cadenciador,
+           takt_turnos: { turno_id: takt } } */
+async function salvarCadastro(req, res) {
+  const b = req.body || {};
+  const num = v => { const x = parseFloat(String(v == null ? '' : v).replace(',', '.')); return Number.isFinite(x) ? x : null; };
+  const cod = String(b.cod_decio || '').trim(), desc = String(b.descricao || '').trim();
+  if (!cod || !desc) return res.status(400).json({ error: 'Código Décio e descrição são obrigatórios' });
+  const takt = num(b.takt_min);
+  if (b.takt_min !== '' && b.takt_min != null && !(takt > 0)) return res.status(400).json({ error: 'Takt time deve ser maior que zero' });
+  const fator = Math.min(50, Math.max(1, parseInt(b.pecas_por_ciclo, 10) || 1));
+  const peso = num(b.peso_kg), tol = num(b.peso_tol_kg);
+  if (peso != null && (peso < 0 || peso > 99999)) return res.status(400).json({ error: 'Peso inválido' });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    // 1. produto do ProGestão
+    let prodId = b.prod_id ? Number(b.prod_id) : null;
+    const vp = [cod, b.cod_intelbras || null, desc, b.categoria || null, num(b.valor) || 0, num(b.minutos_reportados) || 0, num(b.hora_reportado) || 0];
+    if (prodId) {
+      const r = await client.query(`UPDATE prod_produtos SET cod_decio=$1, cod_intelbras=$2, descricao=$3, categoria=$4, valor=$5,
+                                     minutos_reportados=$6, hora_reportado=$7, updated_at=NOW() WHERE id=$8 RETURNING id`, [...vp, prodId]);
+      if (!r.rowCount) prodId = null;
+    }
+    if (!prodId) {
+      const r = await client.query(`INSERT INTO prod_produtos (cod_decio, cod_intelbras, descricao, categoria, valor, minutos_reportados, hora_reportado)
+                                    VALUES ($1,$2,$3,$4,$5,$6,$7)
+                                    ON CONFLICT (cod_decio) DO UPDATE SET cod_intelbras=EXCLUDED.cod_intelbras, descricao=EXCLUDED.descricao,
+                                      categoria=EXCLUDED.categoria, valor=EXCLUDED.valor, minutos_reportados=EXCLUDED.minutos_reportados,
+                                      hora_reportado=EXCLUDED.hora_reportado, updated_at=NOW() RETURNING id`, vp);
+      prodId = r.rows[0].id;
+    }
+    // 2. produto do cadenciador (só se tem takt)
+    let cadId = b.cad_id ? Number(b.cad_id) : null;
+    if (takt > 0) {
+      const nome = String(b.nome_cadenciador || desc).trim().slice(0, 200);
+      const vc = [nome, cod, takt, b.celula_id ? Number(b.celula_id) : null, Number(b.ordem) || 0, b.ativo_cadenciador !== false,
+                  peso > 0 ? Math.round(peso * 1000) / 1000 : null, peso > 0 && tol != null && tol >= 0 ? Math.round(tol * 1000) / 1000 : null, fator];
+      if (cadId) {
+        const r = await client.query(`UPDATE cad_produtos SET nome=$1, cod_decio=$2, takt_min=$3, celula_id=$4, ordem=$5, ativo=$6,
+                                       peso_kg=$7, peso_tol_kg=$8, pecas_por_ciclo=$9, updated_at=NOW() WHERE id=$10 RETURNING id`, [...vc, cadId]);
+        if (!r.rowCount) cadId = null;
+      }
+      if (!cadId) {
+        const r = await client.query(`INSERT INTO cad_produtos (nome, cod_decio, takt_min, celula_id, ordem, ativo, peso_kg, peso_tol_kg, pecas_por_ciclo)
+                                      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, vc);
+        cadId = r.rows[0].id;
+      }
+      // takt por turno: valor = sobrepõe; vazio = volta ao padrão
+      const tts = b.takt_turnos && typeof b.takt_turnos === 'object' ? b.takt_turnos : {};
+      for (const [turnoId, v] of Object.entries(tts)) {
+        const t = num(v);
+        if (t > 0) await client.query(`INSERT INTO cad_takt_turno (produto_id, turno_id, takt_min) VALUES ($1,$2,$3)
+                                       ON CONFLICT (produto_id, turno_id) DO UPDATE SET takt_min=EXCLUDED.takt_min`, [cadId, Number(turnoId), t]);
+        else await client.query('DELETE FROM cad_takt_turno WHERE produto_id=$1 AND turno_id=$2', [cadId, Number(turnoId)]);
+      }
+    } else if (cadId) {
+      await client.query('UPDATE cad_produtos SET ativo=FALSE, updated_at=NOW() WHERE id=$1', [cadId]);   // sem takt = sai do cadenciador
+    }
+    await client.query('COMMIT');
+    res.json({ success: true, prod_id: prodId, cad_id: cadId });
+  } catch (e) {
+    await client.query('ROLLBACK');
+    if (e.code === '23505') return res.status(400).json({ error: 'Código Décio já cadastrado em outro produto' });
+    res.status(500).json({ error: e.message });
+  } finally { client.release(); }
+}
+router.post('/produtos-cadastro', requireAdmin, salvarCadastro);
+router.put('/produtos-cadastro', requireAdmin, salvarCadastro);
+
+/* DELETE /api/produtos-cadastro?prod_id=&cad_id= — apaga as duas partes */
+router.delete('/produtos-cadastro', requireAdmin, async (req, res) => {
+  try {
+    if (req.query.prod_id) await pool.query('DELETE FROM prod_produtos WHERE id=$1', [req.query.prod_id]);
+    if (req.query.cad_id) await pool.query('DELETE FROM cad_produtos WHERE id=$1', [req.query.cad_id]);
+    res.json({ success: true });
+  } catch (e) {
+    if (e.code === '23503') return res.status(409).json({ error: 'Este produto já tem histórico no cadenciador; desative-o em vez de excluir.' });
+    res.status(500).json({ error: e.message });
+  }
+});
+
 /* ===================== PRODUTOS (banco de cadastro) ===================== */
 
 // GET /api/prod-produtos

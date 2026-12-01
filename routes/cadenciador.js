@@ -22,6 +22,7 @@ router.get('/produtos', requireAuth, async (req, res) => {
 
     let sql = `
       SELECT p.id, p.nome, p.cod_decio, p.takt_min AS takt_padrao, p.peso_kg::float AS peso_kg, p.peso_tol_kg::float AS peso_tol_kg,
+             GREATEST(1, COALESCE(p.pecas_por_ciclo, 1)) AS pecas_por_ciclo,
              ${taktSel}::float AS takt_min,
              p.celula_id, c.nome AS celula_nome, p.ativo, p.ordem
       FROM cad_produtos p
@@ -35,13 +36,26 @@ router.get('/produtos', requireAuth, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-/** Peso padrão e tolerância do produto (estação de pesagem). Só mexe se o campo veio no pedido; vazio = sem peso. */
+/** Peso padrão e tolerância do produto (balança da célula). Só mexe se o campo veio no pedido; vazio = sem peso. */
 function lerPeso(b) {
   if (!b || !('peso_kg' in b || 'peso_tol_kg' in b)) return null;
   const n = v => { const x = parseFloat(String(v == null ? '' : v).replace(',', '.')); return Number.isFinite(x) && x >= 0 && x < 100000 ? Math.round(x * 1000) / 1000 : null; };
   const peso = n(b.peso_kg);
   return { peso_kg: peso > 0 ? peso : null, peso_tol_kg: peso > 0 ? n(b.peso_tol_kg) : null };
 }
+
+/** Fator de ciclo (peças por ciclo): inteiro de 1 a 50; null = não mexe. */
+function lerFator(b) {
+  if (!b || !('pecas_por_ciclo' in b)) return null;
+  const n = parseInt(b.pecas_por_ciclo, 10);
+  return Number.isFinite(n) && n >= 1 && n <= 50 ? n : 1;
+}
+
+/* GET /api/cadenciador/produtos/:id/takt-turnos — takt específico por turno deste produto */
+router.get('/produtos/:id/takt-turnos', requireAuth, async (req, res) => {
+  try { res.json((await pool.query('SELECT turno_id, takt_min::float AS takt_min FROM cad_takt_turno WHERE produto_id=$1', [req.params.id])).rows); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
 
 router.post('/produtos', requireAdmin, async (req, res) => {
   try {
@@ -57,7 +71,9 @@ router.post('/produtos', requireAdmin, async (req, res) => {
       [nome.trim(), cod_decio || null, takt, celula_id || null, ordem ?? 0]
     );
     if (peso) await pool.query('UPDATE cad_produtos SET peso_kg=$1, peso_tol_kg=$2 WHERE id=$3', [peso.peso_kg, peso.peso_tol_kg, r.rows[0].id]);
-    res.json({ ...r.rows[0], ...(peso || {}) });
+    const fator = lerFator(req.body);
+    if (fator) await pool.query('UPDATE cad_produtos SET pecas_por_ciclo=$1 WHERE id=$2', [fator, r.rows[0].id]);
+    res.json({ ...r.rows[0], ...(peso || {}), pecas_por_ciclo: fator || 1 });
   } catch (e) {
     if (e.code === '23505') return res.status(409).json({ error: 'Já existe um produto com esse nome' });
     res.status(500).json({ error: e.message });
@@ -82,7 +98,9 @@ router.put('/produtos/:id', requireAdmin, async (req, res) => {
     if (!r.rows.length) return res.status(404).json({ error: 'Produto não encontrado' });
     const peso = lerPeso(req.body);
     if (peso) await pool.query('UPDATE cad_produtos SET peso_kg=$1, peso_tol_kg=$2, updated_at=NOW() WHERE id=$3', [peso.peso_kg, peso.peso_tol_kg, req.params.id]);
-    res.json({ ...r.rows[0], ...(peso || {}) });
+    const fator = lerFator(req.body);
+    if (fator) await pool.query('UPDATE cad_produtos SET pecas_por_ciclo=$1, updated_at=NOW() WHERE id=$2', [fator, req.params.id]);
+    res.json({ ...r.rows[0], ...(peso || {}), ...(fator ? { pecas_por_ciclo: fator } : {}) });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 

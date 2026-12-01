@@ -229,6 +229,94 @@ depois de reiniciar. Para treinar sem balança: `/pesagem?simular`.
 
 Tabelas: `cadc_estacoes`, `cadc_pesagens`, e as colunas `peso_kg` / `peso_tol_kg` em `cad_produtos`. Rotas em `routes/pesagem.js`.
 
+## Horário por programação, ciclos atrasados, gráfico e painel (v9)
+
+**2 produtos na mesma célula no mesmo turno.** Ao programar a célula há dois campos opcionais: *Começa às* e *Termina às*.
+Vazios = turno inteiro (como antes). Preenchidos, a mesma célula pode ter mais de uma programação no mesmo dia e turno, desde
+que os horários não se cruzem. Na hora de fim a produção sai da célula sozinha (fica pendente de envio ao Plano, se tem OP) e,
+na hora de início, a próxima entra sozinha, com os ciclos contando a partir da hora marcada.
+
+**Ciclo no prazo x atrasado.** Quando um ciclo fecha, o sistema confere se alguma peça daquela célula foi pesada (série bipada,
+peso correto) dentro do prazo do takt. Sem nenhuma peça, o ciclo fica no histórico como **⏰ Atrasado**; com peça, **No prazo**
+(com a quantidade). O administrador ainda pode mudar a marcação ou escrever o motivo. Só vale para células com faixa de série e
+com a balança em uso — sem balança ninguém é marcado como atrasado.
+
+**Gráfico takt x saída.** No cartão da célula, **📈 Takt x saída**: uma barra para cada produto pesado, com o tempo útil desde o
+produto anterior (sem intervalos e sem linha parada) e a linha do takt. Verde = dentro do takt, vermelho = acima.
+
+**Painel em tempo real** em **`/painel`** (Portal › *Painel da Linha*), para TV ou PC, somente leitura, qualquer usuário logado:
+por célula mostra próximo ciclo, takt planejado x real, planejado x realizado, saldo, ciclos no prazo/atrasados, pesos incorretos,
+tempo parado, o gráfico de saídas e o **OEE** = Disponibilidade × Performance × Qualidade:
+disponibilidade = tempo rodando ÷ tempo programado (sem os intervalos); performance = peças pesadas ÷ peças que a cadência já pedia;
+qualidade = peças com peso correto ÷ peças pesadas.
+
+**Áudio repetindo ao trocar o takt.** Cada clique nas setinhas do campo de takt mandava uma troca, e o tablet falava um aviso
+para cada uma, em fila. Agora o campo espera a pessoa terminar e pede confirmação, o servidor guarda só o último aviso de takt,
+e o tablet não empilha avisos automáticos (o novo substitui o anterior; o mesmo texto não é repetido em seguida).
+
+## Balança só nas células escolhidas e gráfico de linha (v10)
+
+- **Balança por célula**: no cartão da célula há o botão **⚖️ Balança: ligada / desligada**. Só as células com a balança ligada
+  recebem pesagem, marcam ciclo atrasado e calculam realizado e OEE. As outras continuam só com o cadenciador, sem nenhuma mudança.
+  Série de uma célula com a balança desligada é recusada na estação, com aviso.
+- **Gráfico takt x saída** agora é de **linha**: eixo X = horário do dia em que cada produto foi pesado; eixo Y = tempo de saída
+  (minutos desde o produto anterior, sem intervalos e sem linha parada); linha tracejada = takt. Abre pelo botão
+  **📈 Gráfico takt x saída** no cartão da célula e aparece também no Painel.
+- Com a linha pausada, nenhum ciclo fecha nem fica atrasado (o relógio dos ciclos para junto).
+- Atualizar o sistema **não apaga nada**: as mudanças no banco só acrescentam colunas e tabelas.
+
+## Três modos de contagem por célula (v11)
+
+No cartão da célula, o seletor **Contagem** substitui o botão da balança:
+
+| Modo | O que faz |
+|---|---|
+| ⏱ **Só takt time** (padrão) | Só o cadenciador. Não conta peça, não marca ciclo atrasado, sem OEE. |
+| 🔖 **Só bipar a série** | Conta a peça ao bipar o número de série na estação, com ou sem produto na balança. Não confere peso. |
+| ⚖️ **Bipar + pesar** | Precisa do produto parado na balança; confere o peso do produto e conta se estiver certo. |
+
+A estação `/pesagem` atende os dois modos ao mesmo tempo: a série bipada diz de qual célula é a peça e o modo dessa célula
+decide se precisa de peso. Ao ligar a contagem no meio do turno, os ciclos que já passaram não são marcados como atrasados.
+
+## Bipagem direto no tablet da célula (v12)
+
+O leitor de código de barras (USB com cabo OTG, ou Bluetooth) pode ficar ligado no **tablet da célula**. Com a célula no modo
+**🔖 Só bipar a série**, o operador bipa a etiqueta na própria tela do cadenciador: aparece "SÉRIE REGISTRADA" com a contagem,
+ou o motivo de não ter registrado (série repetida, fora da faixa, célula que exige peso). O leitor precisa estar em modo teclado
+e mandar **Enter** no fim da leitura. Células no modo *Bipar + pesar* continuam sendo bipadas na estação da balança (`/pesagem`).
+
+## Tudo dentro da célula: bipagem e peso no tablet (v13)
+
+A **estação de pesagem separada foi removida**. Tudo acontece na tela da célula (`/cadenciador/celula`):
+
+- **Contagem** por célula (cartão no Cadenciador central): ⏱ só takt time · 🔖 só bipar a série · ⚖️ bipar + pesar.
+- O **leitor de código** fica ligado no tablet (cabo OTG ou Bluetooth) e funciona como teclado. A série bipada diz de qual
+  célula é a peça, então **uma coletora atende várias células**: pode-se bipar de qualquer tablet.
+- A **balança** fica ligada por USB ao tablet/PC que roda a tela da célula (botão ⚖️ no rodapé para conectar na primeira vez;
+  depois religa sozinha). Como a série escolhe a célula, **uma balança atende 2 ou mais células com pesos padrão diferentes**:
+  o peso é conferido com o produto da célula dona da série.
+- Resultado na tela: "PESO CORRETO — REGISTRADO" / "SÉRIE REGISTRADA" / "PESO INCORRETO" (com quanto falta ou sobra) /
+  "NÃO REGISTROU" (série repetida, fora da faixa, célula só takt, ou célula que pesa sem produto na balança).
+  Peso incorreto também é falado no tablet da célula dona da série.
+- Aba **Peças (NS / peso)** ao lado de **Ciclos**: histórico de número de série e peso da célula.
+
+**Atenção à balança:** a leitura por USB usa o Chrome/Edge no **Windows** (ou ChromeOS). Tablet Android não lê a balança
+pelo navegador; nesse caso, a célula que pesa precisa rodar a tela num mini PC/notebook com Windows (os tablets Android
+continuam bipando normalmente, inclusive peças de células que pesam, desde que a balança esteja no aparelho onde se bipa).
+
+Treino sem balança: `/cadenciador/celula?simular` mostra um campo de peso simulado.
+
+## Cadastro único de produtos e fator de ciclo (v13)
+
+A aba **Takt Times** da Administração foi removida. Tudo fica na aba **Produtos**: códigos Décio/Intelbras, descrição, categoria,
+valor e minutos (ProGestão) **e** takt time padrão, takt por turno, **fator de ciclo (peças por ciclo)**, peso e tolerância, célula
+fixa e ativo no cadenciador. O produto do ProGestão e o do cadenciador ficam ligados pelo **código Décio**; produtos antigos do
+cadenciador sem código aparecem na lista e ganham o código ao serem editados. Takt vazio = o produto não roda no cadenciador.
+
+**Fator de ciclo**: se a cada ciclo do takt saem 2 peças (ex.: MRD 8U), cadastre 2. O planejado, a meta do turno e a performance
+passam a contar em peças (ciclos × fator); o takt por peça (takt ÷ fator) é o que o gráfico e o "takt real" comparam.
+API: `GET/PUT/DELETE /api/produtos-cadastro`.
+
 ## Subir no GitHub
 
 ```bash

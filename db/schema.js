@@ -322,6 +322,8 @@ UPDATE cadc_celulas c SET ordem_id = o.id
    célula do cadenciador central: pesa o produto, confere o peso e grava o número de série bipado. */
 ALTER TABLE cad_produtos ADD COLUMN IF NOT EXISTS peso_kg NUMERIC(10,3);
 ALTER TABLE cad_produtos ADD COLUMN IF NOT EXISTS peso_tol_kg NUMERIC(10,3);
+/* Fator de ciclo: quantas peças saem a cada ciclo do takt (ex.: MRD 8U = 2 peças por ciclo) */
+ALTER TABLE cad_produtos ADD COLUMN IF NOT EXISTS pecas_por_ciclo INTEGER NOT NULL DEFAULT 1;
 
 CREATE TABLE IF NOT EXISTS cadc_estacoes (
   id          SERIAL PRIMARY KEY,
@@ -369,6 +371,33 @@ DROP INDEX IF EXISTS uq_cadc_pes_serie;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_cadc_pes_serie_ok ON cadc_pesagens(serie) WHERE serie IS NOT NULL AND ok IS NOT FALSE;
 CREATE INDEX IF NOT EXISTS idx_cadc_pes_num ON cadc_pesagens(ordem_id, serie_num);
 CREATE INDEX IF NOT EXISTS idx_cadc_pes_estacao ON cadc_pesagens(estacao_id, id DESC);
+
+/* Horário por programação: a mesma célula pode montar 2 (ou mais) produtos no mesmo turno,
+   cada um com sua hora de início e de fim. Vazio = vale o turno inteiro, como antes. */
+ALTER TABLE cadc_ordens ADD COLUMN IF NOT EXISTS hora_inicio TIME;
+ALTER TABLE cadc_ordens ADD COLUMN IF NOT EXISTS hora_fim TIME;
+
+/* Ciclo no prazo x atrasado: no fim de cada ciclo o sistema confere se alguma peça da célula
+   foi pesada dentro do prazo do takt. Sem peça = ciclo ATRASADO (fica no histórico).
+   manual = TRUE quando foi o administrador quem marcou (a marcação dele vale mais que a automática). */
+ALTER TABLE cadc_ciclos ADD COLUMN IF NOT EXISTS atrasado BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE cadc_ciclos ADD COLUMN IF NOT EXISTS pesados INTEGER;
+ALTER TABLE cadc_ciclos ADD COLUMN IF NOT EXISTS manual BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE cadc_ciclos ADD COLUMN IF NOT EXISTS ordem_id INTEGER;
+UPDATE cadc_ciclos SET manual = TRUE WHERE manual = FALSE AND usuario IS NOT NULL;
+
+/* Só as células marcadas pelo administrador trabalham com a balança (pesagem, ciclo atrasado, OEE).
+   As outras continuam só com o cadenciador, como sempre. */
+ALTER TABLE cadc_celulas ADD COLUMN IF NOT EXISTS usa_balanca BOOLEAN NOT NULL DEFAULT FALSE;
+/* Como cada célula conta a produção:  takt = só o cadenciador (não conta peça)
+                                       bipar = só bipa o número de série (sem peso)
+                                       pesar = bipa e confere o peso na balança
+   usa_balanca fica TRUE nos modos bipar e pesar (a célula recebe leituras da estação). */
+ALTER TABLE cadc_celulas ADD COLUMN IF NOT EXISTS modo_contagem VARCHAR(10) NOT NULL DEFAULT 'takt';
+UPDATE cadc_celulas SET modo_contagem = 'pesar' WHERE usa_balanca = TRUE AND modo_contagem = 'takt';
+/* desde quando a célula conta peça: ciclos anteriores a isso não são marcados como atrasados */
+ALTER TABLE cadc_celulas ADD COLUMN IF NOT EXISTS contagem_desde TIMESTAMPTZ;
+ALTER TABLE cadc_pesagens ALTER COLUMN peso_kg DROP NOT NULL;
 
 /* ══════════════ SISTEMA 3 — PROGESTÃO ══════════════ */
 

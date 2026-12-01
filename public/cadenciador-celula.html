@@ -80,6 +80,18 @@ body { margin: 0; overflow: hidden; background: var(--fundo); color: var(--t1); 
 .p-h .o { grid-column: 1 / -1; color: var(--t1); font-size: .9em; margin-top: .3vh; overflow-wrap: anywhere; }
 .p-h .o.falta { color: var(--alerta); }
 .p-h .pr { grid-column: 1 / -1; color: var(--t3); font-size: .78em; }
+.p-hist .r { display: flex; gap: .6vw; align-items: center; }
+.p-aba { background: none; border: 1px solid transparent; color: var(--t3); font: inherit; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; font-size: inherit; padding: .4vh .9vw; border-radius: 99px; cursor: pointer; }
+.p-aba.ativa { color: var(--t1); border-color: var(--linha); background: var(--card-2); }
+.p-h .k { font-family: var(--mono); font-weight: 700; color: var(--ok); white-space: nowrap; }
+.p-h.nok .k { color: var(--erro); }
+.p-bal { background: var(--card); border: 1px solid var(--linha); color: var(--t2); border-radius: 99px; padding: .7vh 1.2vw; font: inherit; cursor: pointer; white-space: nowrap; display: none; }
+.p-bal.on { display: inline-block; }
+.p-bal.lendo { color: var(--ok); border-color: var(--ok-bd); } .p-bal.lendo b { font-family: var(--mono); color: var(--t1); }
+.p-bal.erro { color: var(--erro); border-color: var(--erro-bd); }
+#bipe .d { font-family: var(--mono); font-weight: 700; font-size: clamp(16px, 3vw, 34px); color: var(--t2); margin-top: .6vh; }
+#simular { position: fixed; left: 10px; bottom: 60px; z-index: 40; background: var(--card-2); border: 1px dashed var(--alerta); border-radius: 10px; padding: 8px 10px; display: none; gap: 6px; align-items: center; font-size: 12px; color: var(--alerta); }
+#simular input { width: 90px; }
 .p-hist-vazio { padding: 2.4vh 1.2vw; color: var(--t3); font-size: clamp(12px, min(1.5vw, 2.6vh), 18px); text-align: center; }
 
 .p-prox.alerta { border-color: var(--alerta-bd); } .p-prox.alerta .v { color: var(--alerta); }
@@ -125,6 +137,14 @@ body { margin: 0; overflow: hidden; background: var(--fundo); color: var(--t1); 
 /* ───────── Destaque de comando de voz do admin ───────── */
 #aviso-admin { position: fixed; left: 50%; bottom: 8.5vh; transform: translate(-50%, 30px); opacity: 0; pointer-events: none; z-index: 40; width: max-content; max-width: 94vw; background: #0d2a17; border: 2px solid var(--verde-clr); border-radius: 18px; padding: 1.6vh 3vw 2vh; text-align: center; box-shadow: var(--sombra-lg); transition: all .3s; }
 #aviso-admin.ativo { opacity: 1; transform: translate(-50%, 0); }
+/* resultado da bipagem (leitor de código ligado no tablet) */
+#bipe { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.9); opacity: 0; pointer-events: none; z-index: 45; width: min(92vw, 900px); background: #0c3a22; border: 3px solid var(--verde-clr); border-radius: 22px; padding: 3vh 3vw; text-align: center; box-shadow: var(--sombra-lg); transition: all .2s; }
+#bipe.ativo { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+#bipe.erro { background: #4a1212; border-color: var(--erro); }
+#bipe .i { font-size: clamp(34px, 8vh, 90px); line-height: 1; }
+#bipe .t { font-family: var(--display); font-weight: 800; font-size: clamp(22px, 5vw, 60px); line-height: 1.1; margin-top: 1vh; }
+#bipe .s { font-size: clamp(14px, 2.4vw, 28px); color: var(--t2); margin-top: 1vh; font-weight: 600; }
+#bipe .n { font-family: var(--mono); font-weight: 700; font-size: clamp(18px, 3.4vw, 40px); margin-top: 1vh; letter-spacing: .04em; }
 #aviso-admin .r { font-size: clamp(10px, 1.1vw, 14px); letter-spacing: .14em; text-transform: uppercase; color: var(--verde-clr); font-weight: 800; }
 #aviso-admin .t { font-family: var(--display); font-size: clamp(18px, 3.2vw, 42px); font-weight: 800; margin-top: .5vh; line-height: 1.15; }
 
@@ -211,18 +231,22 @@ body { margin: 0; overflow: hidden; background: var(--fundo); color: var(--t1); 
     </div>
 
     <div class="p-caixa p-hist">
-      <div class="r">Histórico de ciclos</div>
+      <div class="r"><button class="p-aba ativa" id="abaCiclos">Ciclos</button><button class="p-aba" id="abaPecas" style="display:none">Peças (NS / peso)</button></div>
       <div class="p-hist-lista" id="pHist"><div class="p-hist-vazio">Nenhum ciclo encerrado ainda.</div></div>
+      <div class="p-hist-lista" id="pPecas" style="display:none"><div class="p-hist-vazio">Nenhuma peça bipada ainda.</div></div>
     </div>
   </div>
 
   <div class="p-rodape">
     <div class="p-fala" id="pFala">🔊 Aguardando avisos…</div>
+    <button class="p-bal" id="pBal" title="Balança ligada neste tablet (cabo USB)">⚖️ <span id="pBalTxt">Conectar balança</span></button>
     <div class="p-con" id="pCon"><i></i><span id="pConTxt">Conectado</span></div>
     <button class="p-trava" id="btnTrava" title="Liberar este tablet (somente administrador)">🔒 <span id="pTabNome">Tablet</span></button>
   </div>
 </div>
 
+<div id="bipe"><div class="i" id="bipeI">✅</div><div class="t" id="bipeT"></div><div class="n" id="bipeN"></div><div class="d" id="bipeD"></div><div class="s" id="bipeS"></div></div>
+<div id="simular">SIMULAÇÃO · peso <input id="simPeso" type="number" step="0.001" value="0"> kg</div>
 <div id="aviso-admin"><div class="r">📢 Aviso</div><div class="t" id="avisoTxt"></div></div>
 
 <div id="som">🔇 TOQUE NA TELA PARA LIGAR O SOM <small>(só uma vez — depois o tablet fala sozinho)</small></div>
@@ -256,7 +280,8 @@ body { margin: 0; overflow: hidden; background: var(--fundo); color: var(--t1); 
 </div>
 
 <script src="/js/core.js"></script>
-<script src="/js/cadc.js?v=4"></script>
+<script src="/js/cadc.js?v=6"></script>
+<script src="/js/balanca.js?v=2"></script>
 <script>
 /* ═══════════ Identidade do tablet ═══════════ */
 
@@ -298,7 +323,7 @@ async function tab(metodo, caminho, corpo, prazo = 9000) {
     });
     let d = null; try { d = await r.json(); } catch {}
     if (r.status === 401) { semAutorizacao(true); const e = new Error('Tablet sem autorização'); e.status = 401; throw e; }
-    if (!r.ok) { const e = new Error((d && d.error) || 'Erro ' + r.status); e.status = r.status; throw e; }
+    if (!r.ok) { const e = new Error((d && d.error) || 'Erro ' + r.status); e.status = r.status; e.dados = d; throw e; }
     if (d && d.token) guarda.por('cadc_token', d.token);
     return d;
   } catch (e) {
@@ -350,6 +375,8 @@ if ('speechSynthesis' in window) {
   escolherVoz();
   try { window.speechSynthesis.addEventListener('voiceschanged', escolherVoz); } catch {}
 }
+let naFila = 0;                 // falas esperando a vez no tablet
+function calarFila() { try { window.speechSynthesis.cancel(); } catch {} naFila = 0; falandoDesde = 0; }
 function falar(txt, vezes = 1) {
   if (!txt) return;
   if (QUIOSQUE) { try { for (let i = 0; i < vezes; i++) window.fully.textToSpeech(txt, 'pt_BR'); } catch (e) { console.error('voz quiosque', e); } return; }
@@ -358,13 +385,16 @@ function falar(txt, vezes = 1) {
   try {
     // Alguns tablets deixam a voz "travada" (pausada ou falando para sempre): destrava antes de falar
     if (ss.paused) ss.resume();
-    if (ss.speaking && falandoDesde && Date.now() - falandoDesde > 45000) ss.cancel();
+    if (ss.speaking && falandoDesde && Date.now() - falandoDesde > 45000) { ss.cancel(); naFila = 0; }
+    // Fila de falas acumulada (vários avisos seguidos): joga fora o que ficou para trás e fala só o de agora
+    if (naFila >= 3) { ss.cancel(); naFila = 0; }
     for (let i = 0; i < vezes; i++) {
       const f = new SpeechSynthesisUtterance(txt);
       f.lang = 'pt-BR'; f.rate = 1; f.volume = 1;
       if (vozPt) f.voice = vozPt;
       f.onstart = () => { falandoDesde = Date.now(); };
-      f.onend = f.onerror = () => { falandoDesde = 0; };
+      f.onend = f.onerror = () => { falandoDesde = 0; naFila = Math.max(0, naFila - 1); };
+      naFila++;
       ss.speak(f);
     }
     if (!falandoDesde) falandoDesde = Date.now();
@@ -409,6 +439,136 @@ function ativarSom() {
 }
 document.addEventListener('pointerdown', ativarSom, { capture: true });
 document.addEventListener('keydown', ativarSom, { capture: true });
+
+/* ═══════════ Bipagem e balança no tablet ═══════════
+   O leitor de código (USB/OTG ou Bluetooth) funciona como teclado: digita a série e manda Enter.
+   A série diz de qual célula é a peça (pode ser de outra célula). A célula dona da série decide:
+   "só bipar" conta na hora; "bipar + pesar" exige o produto parado na balança ligada NESTE tablet. */
+const SIMULAR = new URLSearchParams(location.search).has('simular');
+const L = { kg: null, est: false, em: 0, iguais: 0 };
+let bufBipe = '', bufBipeEm = 0, bipando = false, PECAS = [], PRECISA_BALANCA = false;
+const kgTxt = n => n == null ? '—' : Number(n).toFixed(3).replace('.', ',');
+const balancaViva = () => SIMULAR || (bal.estado === 'lendo' && Date.now() - L.em < 2500);
+const leituraEstavel = () => L.kg != null && (L.iguais >= 4 || (L.est && L.iguais >= 2));
+function novaLeitura({ kg: v, est }) {
+  if (L.kg != null && Math.abs(v - L.kg) < 0.0005) L.iguais++; else L.iguais = 1;
+  L.kg = v; L.est = !!est; L.em = Date.now();
+}
+const bal = Balanca.suportado || SIMULAR ? new Balanca({ aoLer: novaLeitura, aoMudar: pintarBalanca }) : { estado: 'desligada', msgErro: '', religar() {}, escolher() {}, invertido: false };
+function pintarBalanca() {
+  const b = $('pBal'), t = $('pBalTxt');
+  const mostrar = PRECISA_BALANCA || (bal.estado !== 'desligada');
+  b.classList.toggle('on', !!mostrar);
+  if (!mostrar) return;
+  const e = SIMULAR ? 'lendo' : bal.estado;
+  b.classList.toggle('lendo', e === 'lendo'); b.classList.toggle('erro', e === 'erro' || (!Balanca.suportado && !SIMULAR));
+  if (!Balanca.suportado && !SIMULAR) { t.textContent = 'Balança: este aparelho não lê USB (use Chrome/Edge no Windows)'; return; }
+  t.innerHTML = e === 'lendo' ? `<b>${kgTxt(L.kg)} kg</b>` : e === 'sem-sinal' ? 'Balança sem sinal' : e === 'abrindo' ? 'Abrindo balança…' : e === 'erro' ? 'Balança: ' + (bal.msgErro || 'erro') : 'Conectar balança';
+}
+$('pBal').onclick = () => { if (SIMULAR) return; if (bal.estado === 'lendo') return; bal.escolher(); };
+setInterval(pintarBalanca, 700);
+setInterval(() => { if (!SIMULAR && PRECISA_BALANCA && (bal.estado === 'desligada' || bal.estado === 'erro')) bal.religar(); }, 5000);
+if (SIMULAR) { $('simular').style.display = 'flex'; setInterval(() => novaLeitura({ kg: parseFloat($('simPeso').value) || 0, est: true }), 200); }
+
+function tomErro() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const t0 = audioCtx.currentTime;
+    [220, 165, 220].forEach((f, i) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'square'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0 + i * 0.24);
+      g.gain.exponentialRampToValueAtTime(0.3, t0 + i * 0.24 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.24 + 0.22);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(t0 + i * 0.24); o.stop(t0 + i * 0.24 + 0.24);
+    });
+  } catch {}
+}
+function mostrarBipe(ok, titulo, serie, sub, dif, ms) {
+  $('bipeI').textContent = ok ? '✅' : '⛔'; $('bipeT').textContent = titulo; $('bipeN').textContent = serie || ''; $('bipeD').textContent = dif || ''; $('bipeS').textContent = sub || '';
+  $('bipe').className = 'ativo' + (ok ? '' : ' erro');
+  clearTimeout(mostrarBipe.t);
+  mostrarBipe.t = setTimeout(() => { $('bipe').className = ''; }, ms || (ok ? 2500 : 6000));
+}
+function guardarPeca(r, ok) {
+  if (!CEL || r.celula_id !== CEL.id) return;
+  PECAS.unshift({ hora: r.hora || Cadc.agora(), serie: r.serie, peso_kg: r.peso_kg, ok });
+  if (PECAS.length > 60) PECAS.length = 60;
+  if (CEL.ind && r.contagem) { CEL.ind.realizado = r.contagem.ok; CEL.pesagem = { ...(CEL.pesagem || {}), ok: r.contagem.ok, nok: r.contagem.nok }; }
+  pecasAssin = ''; pintarPecas(); try { pintarFixos(); } catch {}
+}
+async function bipou(serie) {
+  if (bipando) return;
+  bipando = true;
+  // peso: só vai se a balança deste tablet está lendo, com produto parado em cima
+  const viva = balancaViva();
+  const peso = viva && L.kg >= 0.1 && leituraEstavel() ? L.kg : null;
+  const situacao = !viva ? 'sem' : L.kg < 0.1 ? 'vazia' : leituraEstavel() ? 'ok' : 'instavel';
+  try {
+    const r = await tab('POST', '/../pesagem/tablet-bipar', { device_id: DEVICE, serie, peso_kg: peso, balanca: situacao });
+    bip();
+    const cont = r.contagem ? `${r.contagem.ok} peça${r.contagem.ok === 1 ? '' : 's'}` : '';
+    const sub = [r.celula, r.produto, cont].filter(Boolean).join(' · ');
+    if (r.conferido) {
+      const d = r.peso_kg - r.faixa.padrao;
+      mostrarBipe(true, 'PESO CORRETO — REGISTRADO', r.serie, sub, `${kgTxt(r.peso_kg)} kg · ` + (Math.abs(d) < 0.0005 ? 'peso exato' : (d > 0 ? 'sobrando ' : 'faltando ') + kgTxt(Math.abs(d)) + ' kg'));
+    } else {
+      mostrarBipe(true, 'SÉRIE REGISTRADA', r.serie, sub + (r.peso_kg != null ? ' · sem peso cadastrado' : ''), r.peso_kg != null ? kgTxt(r.peso_kg) + ' kg' : '');
+    }
+    guardarPeca(r, true);
+  } catch (e) {
+    const d = e.dados || {};
+    tomErro();
+    if (d.incorreto) {
+      const dif = d.peso_kg - d.faixa.padrao;
+      mostrarBipe(false, 'PESO INCORRETO', d.serie, `${d.celula} · ${d.produto} · deve pesar ${kgTxt(d.faixa.min)} a ${kgTxt(d.faixa.max)} kg. Não contou: confira o produto e bipe de novo.`,
+        `${kgTxt(d.peso_kg)} kg · ${dif > 0 ? 'sobrando' : 'faltando'} ${kgTxt(Math.abs(dif))} kg`, 9000);
+      if (!CEL || d.celula_id !== CEL.id) setTimeout(() => falar('Peso incorreto'), 500);      // o tablet da célula dona recebe o aviso pelo servidor
+      guardarPeca(d, false);
+    } else {
+      mostrarBipe(false, 'NÃO REGISTROU', serie, e.message);
+    }
+  }
+  bipando = false;
+}
+document.addEventListener('keydown', ev => {
+  if (ev.target && /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) return;     // digitando o nome do tablet
+  if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+  const agora = Date.now();
+  if (agora - bufBipeEm > 3000) bufBipe = '';              // leitor digita tudo em menos de 1 s; tecla solta antiga é descartada
+  if (ev.key === 'Enter' || ev.key === 'Tab') {
+    const s = bufBipe; bufBipe = '';
+    if (s.length >= 3) { ev.preventDefault(); bipou(s); }
+    return;
+  }
+  if (ev.key.length === 1 && /[A-Za-z0-9\-_/.]/.test(ev.key) && bufBipe.length < 40) { bufBipe += ev.key.toUpperCase(); bufBipeEm = agora; }
+});
+
+/* Aba "Peças": número de série e peso de cada peça desta célula (vem do servidor; a bipagem local entra na hora). */
+let abaHist = 'ciclos', pecasAssin = '';
+function mostrarAba(a) {
+  abaHist = a;
+  $('abaCiclos').classList.toggle('ativa', a === 'ciclos'); $('abaPecas').classList.toggle('ativa', a === 'pecas');
+  $('pHist').style.display = a === 'ciclos' ? '' : 'none'; $('pPecas').style.display = a === 'pecas' ? '' : 'none';
+}
+$('abaCiclos').onclick = () => mostrarAba('ciclos'); $('abaPecas').onclick = () => mostrarAba('pecas');
+function pintarPecas() {
+  const conta = CEL && CEL.modo_contagem && CEL.modo_contagem !== 'takt';
+  $('abaPecas').style.display = conta ? '' : 'none';
+  if (!conta) { if (abaHist === 'pecas') mostrarAba('ciclos'); return; }
+  const I = CEL.ind || {};
+  $('abaPecas').textContent = `Peças ${I.realizado != null ? I.realizado : ''}${I.planejado != null ? ' / ' + I.planejado : ''}`;
+  const assin = PECAS.map(x => x.serie + x.ok).join('|');
+  if (assin === pecasAssin) return;
+  pecasAssin = assin;
+  $('pPecas').innerHTML = PECAS.length ? PECAS.map(x => `
+    <div class="p-h ${x.ok === false ? 'nok' : ''}">
+      <span class="h">${horaCurta(x.hora)}</span><span class="k">${x.peso_kg != null ? kgTxt(x.peso_kg) + ' kg' : 'bipado'}</span>
+      <span class="s">${escapar(x.serie || '')}${x.ok === false ? ' · PESO INCORRETO' : ''}</span>
+    </div>`).join('') : '<div class="p-hist-vazio">Nenhuma peça bipada ainda.</div>';
+}
 
 function mostrarAviso(txt) {
   $('avisoTxt').textContent = txt;
@@ -498,6 +658,7 @@ function aplicar(r, t0, t1) {
   TABLET = r.tablet;
 
   if (!r.celula) {
+    PRECISA_BALANCA = false; PECAS = [];
     const estavaPreso = !!CEL;
     CEL = null; FALAS = []; ultimoOff = null;
     if (!$('escolha').classList.contains('ativo')) {
@@ -509,6 +670,9 @@ function aplicar(r, t0, t1) {
   }
 
   const c = r.celula;
+  if (Array.isArray(r.pecas)) { PECAS = r.pecas; }
+  PRECISA_BALANCA = c.modo_contagem === 'pesar';
+  if (PRECISA_BALANCA && !SIMULAR && Balanca.suportado && bal.estado === 'desligada') bal.religar();
   if (c.igual && !(CEL && CEL.id === c.id)) { CEL = null; return; }     // falta a grade: pede completa na próxima
   if (c.igual && CEL && CEL.id === c.id) {
     CEL = { ...CEL, ...c, ciclos: CEL.ciclos, turno: CEL.turno, marcas: CEL.marcas, anteriores: CEL.anteriores };
@@ -525,19 +689,33 @@ function aplicar(r, t0, t1) {
     depois = r.ultimo_comando;
     guarda.por('cadc_depois', String(depois));
   }
-  for (const k of (r.comandos || [])) executar(k);
+  // Vários avisos automáticos de uma vez (ex.: o takt foi alterado várias vezes seguidas): só o último é falado
+  const cmds = r.comandos || [];
+  const autos = cmds.filter(k => k.tipo === 'voz' && k.origem === 'auto');
+  const ultimoAuto = autos.length ? autos[autos.length - 1].id : null;
+  for (const k of cmds) {
+    if (k.tipo === 'voz' && k.origem === 'auto' && k.id !== ultimoAuto) continue;
+    executar(k);
+  }
 
   if (!$('painel').classList.contains('ativo')) tela('painel');
   pintarFixos();
   tique();
 }
 
+let ultCmd = { txt: '', em: 0 };
 function executar(k) {
   if (k.tipo === 'recarregar') { setTimeout(() => location.reload(), 300); return; }
   if (k.tipo !== 'voz' || !k.texto) return;
   const doAdmin = k.origem !== 'auto';
+  // O mesmo aviso não é repetido em seguida, e um aviso automático novo substitui o anterior em vez de entrar na fila
+  const agora = Date.now();
+  if (ultCmd.txt === k.texto && agora - ultCmd.em < 20000) return;
+  ultCmd = { txt: k.texto, em: agora };
+  if (!doAdmin) { clearTimeout(executar.t); if (!QUIOSQUE) calarFila(); }
   bip();
-  setTimeout(() => falar(k.texto, k.repetir || 1), 450);
+  const t = setTimeout(() => falar(k.texto, Math.min(3, k.repetir || 1)), 450);
+  if (!doAdmin) executar.t = t;
   mostrarAviso(k.texto);
   registrarFala(k.texto, doAdmin);
 }
@@ -545,6 +723,7 @@ function executar(k) {
 /* ═══════════ Painel ═══════════ */
 
 function pintarFixos() {
+  try { pintarPecas(); } catch (e) { console.error(e); }
   $('pCel').textContent = CEL.nome;
   const od = CEL.ordem;
   if (CEL.ociosa) {
@@ -558,7 +737,9 @@ function pintarFixos() {
       ? `${CEL.turno.nome} · ${horaCurta(CEL.turno.hora_inicio)}–${horaCurta(CEL.turno.hora_fim)}` +
         (CEL.takt_min ? ` · takt ${CEL.takt_min} min` : '')
       : 'Aguardando turno') +
-      (od && od.num_op ? ` · OP ${od.num_op}` : '') + (od && od.meta ? ` · meta ${od.meta} pç` : '');
+      (od && od.hora_fim ? ` · até ${horaCurta(od.hora_fim)}` : '') +
+      (od && od.num_op ? ` · OP ${od.num_op}` : '') + (od && od.meta ? ` · meta ${od.meta} pç` : '') +
+      (CEL.ind && CEL.ind.balanca ? ` · contados ${CEL.ind.realizado}/${CEL.ind.planejado}` : '');
   }
   $('pMsg').textContent = CEL.mensagem || '';
   $('pMsg').classList.toggle('ativo', !!CEL.mensagem);
@@ -611,9 +792,9 @@ function tique() {
   }
   if (s.fase === 'encerrado' || s.fase === 'fora') {
     caixa.classList.add('apagado');
-    $('pProxRot').textContent = 'Turno encerrado';
+    $('pProxRot').textContent = s.programacao ? 'Programação encerrada' : 'Turno encerrado';
     $('pProxVal').textContent = 'FIM';
-    $('pProxSub').textContent = 'Produção do turno encerrada';
+    $('pProxSub').textContent = s.programacao ? 'Aguardando o próximo produto' : 'Produção do turno encerrada';
     $('pBarra').style.width = '100%';
   } else {
     const p = s.proximo;
@@ -645,7 +826,7 @@ function pintarHistorico(agora) {
   el.innerHTML = h.lista.slice(0, 150).map(c => `
     <div class="p-h ${c.concluido ? '' : 'nok'}">
       <span class="n">#${c.numero}</span><span class="h">${horaCurta(c.hora)}</span>
-      <span class="s">${c.concluido ? '✓ Concluído' : '✕ Não concluído'}</span>
+      <span class="s">${c.concluido ? (c.pesados ? `✓ No prazo · ${c.pesados} pç` : '✓ Concluído') : c.atrasado ? '⏰ Atrasado' : '✕ Não concluído'}</span>
       ${c.observacao ? `<span class="o">${escapar(c.observacao)}</span>` : (c.concluido ? '' : '<span class="o falta">Motivo não informado</span>')}
       ${c.produto && c.produto !== prodAtual ? `<span class="pr">${escapar(c.produto)}</span>` : ''}
     </div>`).join('');
