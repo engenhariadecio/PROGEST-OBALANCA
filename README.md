@@ -344,6 +344,16 @@ enquanto rodam e vermelhas quando paradas.
   eixo Y = horário. Linha amarela tracejada = hora em que cada peça deveria sair (takt, fator de ciclo e setup); linha azul =
   hora em que saiu (bipagem). Ponto vermelho = saiu depois da hora.
 
+## Peças atrasadas x por parada, "deveria estar na peça" e gráfico programado x real (v19)
+
+- Tablet e cartão: **Deveria estar na peça** (peças que a cadência já pedia = ciclos de produção × fator, sem o setup) no
+  lugar do ciclo. Na caixa **Peças feitas** aparecem **atrasadas** (peças que deveriam ter saído e não saíram) e
+  **por parada** (peças perdidas pelo tempo de linha parada = tempo parado ÷ takt por peça), separadas.
+- **Gráfico de produção** (cartão da célula e painel): eixo X = horário, eixo Y = peças acumuladas. Linha amarela tracejada =
+  programado (degrau a cada ciclo, parando em intervalos e paradas); linha azul = real (degrau a cada bipagem); faixas
+  vermelhas = linha parada (motivo no tooltip), cinza = intervalos, amarela = setup; linha branca = agora, com o atraso em peças
+  e em minutos. Distância vertical = atraso em peças; horizontal = atraso em tempo.
+
 ## Subir no GitHub
 
 ```bash

@@ -63,6 +63,8 @@ body { margin: 0; overflow: hidden; background: var(--fundo); color: var(--t1); 
 .p-num { text-align: center; padding: 1.4vh .6vw 1.6vh; }
 .p-num .v { font-family: var(--mono); font-weight: 700; line-height: 1; letter-spacing: -.04em; white-space: nowrap; margin-top: .9vh; font-size: clamp(22px, min(4.2vw, 8vh), 80px); }
 .p-num .v small { font-size: .45em; color: var(--t3); font-weight: 600; letter-spacing: 0; }
+.p-num .s { margin-top: .8vh; font-size: clamp(10px, min(1.1vw, 1.9vh), 14px); color: var(--t2); font-weight: 700; display: flex; justify-content: center; gap: .8vw; flex-wrap: wrap; }
+.p-num .s b { font-family: var(--mono); } .p-num .s .am b { color: #ffd34d; } .p-num .s .vm b { color: #ff9c9c; }
 .p-num.ok .v { color: var(--ok); }
 .p-num.nok .v { color: var(--t3); }
 .p-num.nok.tem .v { color: var(--erro); }
@@ -252,8 +254,8 @@ body[data-sit="parada"] .p-sit { background: #ff9c9c; color: #2a0000; }
 
     <div class="p-nums">
       <div class="p-caixa p-num"><div class="r">Meta do dia</div><div class="v num" id="pMeta">0</div></div>
-      <div class="p-caixa p-num"><div class="r">Deveria estar no ciclo</div><div class="v num"><span id="pCiclo">0</span><small>/<span id="pTotal">0</span></small></div></div>
-      <div class="p-caixa p-num ok" id="pFeitasCx"><div class="r">Peças feitas</div><div class="v num" id="pFeitas">0</div></div>
+      <div class="p-caixa p-num"><div class="r">Deveria estar na peça</div><div class="v num"><span id="pCiclo">0</span><small>/<span id="pTotal">0</span></small></div></div>
+      <div class="p-caixa p-num ok" id="pFeitasCx"><div class="r">Peças feitas</div><div class="v num" id="pFeitas">0</div><div class="s" id="pFeitasSub"></div></div>
     </div>
 
     <div class="p-caixa p-hist">
@@ -313,7 +315,7 @@ body[data-sit="parada"] .p-sit { background: #ff9c9c; color: #2a0000; }
 </div>
 
 <script src="/js/core.js"></script>
-<script src="/js/cadc.js?v=9"></script>
+<script src="/js/cadc.js?v=10"></script>
 <script src="/js/balanca.js?v=2"></script>
 <script>
 /* ═══════════ Identidade do tablet ═══════════ */
@@ -821,15 +823,16 @@ function tique() {
   const s = Cadc.situacao(CEL, agora);
   const caixa = $('pProx');
   caixa.classList.remove('pausa', 'alerta', 'apagado');
-  // "Deveria estar no ciclo" só conta os ciclos de produção: durante o setup fica em zero
-  const stp = s.setup || 0;
-  $('pTotal').textContent = Math.max(0, s.total - stp);
-  $('pCiclo').textContent = s.emSetup ? '0' : Math.max(0, s.ciclo - stp);
+  // "Deveria estar na peça": peças que a cadência já pedia (ciclos de produção × fator, sem o setup)
+  const stp = s.setup || 0, fat = Math.max(1, (CEL.ind && CEL.ind.pecas_por_ciclo) || CEL.pecas_por_ciclo || 1);
+  $('pTotal').textContent = Math.max(0, s.total - stp) * fat;
+  $('pCiclo').textContent = CEL.ind ? CEL.ind.planejado : (s.emSetup ? 0 : Math.max(0, s.feitos - stp) * fat);
   // Meta do dia, peças feitas e a cor de fundo (verde em dia · amarelo atrasado · vermelho linha parada)
   const I = CEL.ind || null, conta = !!(I && I.balanca);
   const meta = I ? I.meta : (CEL.ordem && CEL.ordem.meta > 0 ? Math.round(CEL.ordem.meta) : s.total);
   $('pMeta').textContent = meta || '—';
   $('pFeitas').textContent = conta ? I.realizado : '—';
+  $('pFeitasSub').innerHTML = I ? `<span class="am">atrasadas <b>${conta ? I.atraso : '—'}</b></span><span class="vm">por parada <b>${I.atraso_parada}</b></span>` : '';
   let sit = null, txt = '';
   if (CEL.pausada) { sit = 'parada'; txt = '⏸ Linha parada'; }
   else if (s.emSetup) { sit = 'ok'; txt = `Setup · ciclo ${s.ciclo} de ${s.setup}`; }

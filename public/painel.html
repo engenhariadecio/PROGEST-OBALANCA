@@ -93,7 +93,7 @@ body { margin: 0; background: var(--fundo); color: var(--t1); }
   </div>
 </div>
 
-<script src="/js/cadc.js?v=9"></script>
+<script src="/js/cadc.js?v=10"></script>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -187,7 +187,9 @@ function desenhar(dados) {
           ${I.balanca ? `<span class="tg ${I.saldo < 0 ? 'ruim' : 'bom'}">Saldo <b>${I.saldo > 0 ? '+' : ''}${I.saldo}</b></span>` : ''}
           <span class="tg">Meta <b>${I.meta}</b></span>
           ${I.no_prazo != null ? `<span class="tg bom">Ciclos no prazo <b>${I.no_prazo}</b></span>` : ''}
-          <span class="tg ${I.atrasados ? 'ruim' : ''}">Atrasados <b>${I.atrasados}</b></span>
+          ${I.balanca ? `<span class="tg ${I.atraso ? 'ruim' : ''}">Peças atrasadas <b>${I.atraso}</b></span>` : ''}
+          <span class="tg ${I.atraso_parada ? 'ruim' : ''}">Por parada <b>${I.atraso_parada}</b></span>
+          <span class="tg ${I.atrasados ? 'ruim' : ''}">Ciclos atrasados <b>${I.atrasados}</b></span>
           ${I.modo === 'pesar' ? `<span class="tg ${I.pesos_incorretos ? 'ruim' : ''}">Peso incorreto <b>${I.pesos_incorretos}</b></span>` : I.modo === 'bipar' ? '<span class="tg">🔖 só bipagem</span>' : ''}
           <span class="tg ${I.tempo_parado_min ? 'ruim' : ''}">Parada <b>${I.tempo_parado_min} min</b></span>
         </div>
@@ -199,7 +201,7 @@ function desenhar(dados) {
               `<div><span>${x[0]}</span><div class="tr"><i style="width:${x[1] == null ? 0 : x[1]}%;background:${x[1] == null ? 'var(--t3)' : x[1] >= 85 ? 'var(--ok)' : x[1] >= 60 ? 'var(--alerta)' : 'var(--erro)'}"></i></div><b>${pc(x[1])}</b></div>`).join('')}
           </div>
         </div>
-        <div class="graf"><div class="r">Saída programada x saída real</div>${Cadc.graficoSaidas(c.saidas, c, { largura: 620, altura: 220 })}</div>
+        <div class="graf"><div class="r">Produção programada x real</div>${Cadc.graficoSaidas(c.saidas, c, { largura: 620, altura: 220 })}</div>
       </div>`;
     }).join('');
   }

@@ -190,74 +190,108 @@ const Cadc = {
   },
 
   /**
-   * Gráfico de LINHA (SVG): saída programada x saída real.
-   * Eixo X = cada produto (1ª peça, 2ª peça…); eixo Y = horário do dia.
-   * Linha amarela tracejada = horário em que cada peça DEVERIA sair (pelo takt e fator de ciclo);
-   * linha azul = horário em que cada peça saiu de verdade (bipagem). Ponto vermelho = saiu depois da hora.
-   * saidas = [{ n, h: 'HH:MM:SS', s: série, min }]; cel = estado da célula (ciclos, setup_ciclos, ind.pecas_por_ciclo).
+   * Gráfico de produção da célula (SVG) — "programado x real", o gráfico clássico de acompanhamento hora a hora:
+   *   eixo X = horário do dia;  eixo Y = peças acumuladas.
+   *   linha amarela tracejada = peças que deveriam ter saído até cada instante (takt × fator, parando nos intervalos,
+   *                              nas paradas de linha e durante o setup);
+   *   linha azul = peças que saíram de verdade (cada degrau = uma bipagem; ponto vermelho = peso incorreto não conta);
+   *   faixas: cinza = intervalo do turno, vermelha = linha parada (com o motivo), amarela = setup;
+   *   linha branca = agora, com o atraso (ou adiantamento) em peças e em minutos.
+   * A distância VERTICAL entre as linhas é o atraso em peças; a HORIZONTAL é o atraso em tempo.
+   * saidas = [{ h, s, min }]; cel = estado da célula (ciclos, turno, setup_ciclos, pausada, paradas, ind, inicio_off_seg…).
    */
   graficoSaidas(saidas, cel, { largura = 900, altura = 300 } = {}) {
-    const W = largura, H = altura, mE = 52, mD = 18, mT = 18, mB = 40;
+    const W = largura, H = altura, mE = 46, mD = 16, mT = 30, mB = 36;
     const iw = W - mE - mD, ih = H - mT - mB;
-    const cor = { prog: '#f5c542', real: '#7fb6e6', ok: '#26b247', nok: '#f26d6d', txt: '#9fb3c8', grade: 'rgba(159,179,200,.18)' };
+    const cor = { prog: '#f5c542', real: '#7fb6e6', ok: '#26b247', nok: '#f26d6d', txt: '#9fb3c8', grade: 'rgba(159,179,200,.18)',
+                  intervalo: 'rgba(159,179,200,.16)', parada: 'rgba(242,109,109,.22)', setup: 'rgba(245,197,66,.14)', agora: '#ffffff' };
     const e = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    const svg = g => `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px;display:block;margin:auto" role="img" aria-label="Saída programada x saída real">${g}</svg>`;
-    const c = cel || {};
+    const svg = g => `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px;display:block;margin:auto" role="img" aria-label="Produção programada x real">${g}</svg>`;
+    const c = cel || {}, t = c.turno;
+    if (!t || !c.ciclos || !c.ciclos.length) return svg(`<text x="${W / 2}" y="${H / 2}" fill="${cor.txt}" font-size="15" text-anchor="middle">Sem programação rodando.</text>`);
+    const off = h => Cadc.off(h, t);                                   // segundos desde a abertura do turno
+    const dur = Cadc.dur(t);
     const fator = Math.max(1, (c.ind && c.ind.pecas_por_ciclo) || (c.produto && c.produto.pecas_por_ciclo) || 1);
-    const setup = Math.max(0, c.setup_ciclos || 0);
-    const ciclos = (c.ciclos || []).slice(setup);
-    const real = (saidas || []).map(x => ({ ...x, t: Cadc.seg(x.h) }));
-    // segundos contínuos (turno que passa da meia-noite continua subindo)
-    const cont = arr => { let ant = -1, volta = 0; return arr.map(t => { if (ant >= 0 && t < ant - 43200) volta += 86400; ant = t; return t + volta; }); };
-    const progT = cont(ciclos.map(h => Cadc.seg(h)));
-    const realT = cont(real.map(x => x.t));
-    if (!realT.length && !progT.length) return svg(`<text x="${W / 2}" y="${H / 2}" fill="${cor.txt}" font-size="15" text-anchor="middle">Sem programação rodando.</text>`);
+    const setup = Math.max(0, Math.min(c.ciclos.length, c.setup_ciclos || 0));
+    const agora = Math.min(dur, off(Cadc.agora()));
+    const inicio = Math.max(0, c.inicio_off_seg || 0);
+    const fimProg = c.fim_off_seg != null ? c.fim_off_seg : dur;
 
-    // programado: peça k sai no ciclo ceil(k / fator)
-    const agoraT = cont([Cadc.agoraSeg()])[0];
-    const feitosProg = progT.filter(t => t <= agoraT).length * fator;
-    const nMax = Math.max(realT.length, feitosProg, 1) + Math.max(2, Math.round(Math.max(realT.length, feitosProg) * 0.1));
-    const prog = [];
-    for (let k = 1; k <= nMax; k++) { const t = progT[Math.ceil(k / fator) - 1]; if (t == null) break; prog.push({ k, t }); }
-    const todos = [...prog.map(p => p.t), ...realT];
-    let y0 = Math.min(...todos), y1 = Math.max(...todos);
-    if (y1 - y0 < 600) { y0 -= 300; y1 += 300; }
-    const folga = (y1 - y0) * 0.06; y0 -= folga; y1 += folga;
-    const X = k => mE + (k - 1) / Math.max(1, nMax - 1) * iw;
-    const Y = t => mT + ih - (t - y0) / (y1 - y0) * ih;
-    const hhmm = v => { const m = Math.floor(((v % 86400) + 86400) % 86400 / 60); return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+    // programado acumulado: degrau a cada ciclo de produção (os de setup não contam)
+    const progPts = [[inicio, 0]];
+    let acum = 0;
+    c.ciclos.forEach((h, i) => { const o = off(h); if (o > fimProg) return; if (i >= setup) acum += fator; progPts.push([o, acum]); });
+    const metaTotal = acum;
+    const progEm = x => { let v = 0; for (const [o, n] of progPts) { if (o <= x) v = n; else break; } return v; };
 
+    // real acumulado: degrau a cada bipagem
+    const real = (saidas || []).map(x => ({ ...x, o: off(x.h) })).filter(x => x.o >= 0 && x.o <= dur).sort((a, b) => a.o - b.o);
+    const realPts = [[inicio, 0]]; real.forEach((x, i) => realPts.push([x.o, i + 1]));
+    const feitas = real.length;
+
+    const x0 = inicio, x1 = Math.max(fimProg, agora + 60);
+    const yMax = Math.max(metaTotal, feitas, 1) * 1.06;
+    const X = o => mE + (Math.min(Math.max(o, x0), x1) - x0) / Math.max(1, x1 - x0) * iw;
+    const Y = n => mT + ih - n / yMax * ih;
+    const hhmm = o => { const s = (Cadc.seg(t.hora_inicio) + o) % 86400; return Cadc.hms(s).slice(0, 5); };
+    const fm = v => String(Math.round(v * 10) / 10).replace('.', ',');
     let g = '';
-    const passoY = [300, 600, 900, 1800, 3600, 7200].find(p => (y1 - y0) / p <= 8) || 14400;
-    for (let v = Math.ceil(y0 / passoY) * passoY; v <= y1; v += passoY)
-      g += `<line x1="${mE}" y1="${Y(v)}" x2="${W - mD}" y2="${Y(v)}" stroke="${cor.grade}"/><text x="${mE - 6}" y="${Y(v) + 4}" fill="${cor.txt}" font-size="11" text-anchor="end">${hhmm(v)}</text>`;
-    const passoX = Math.max(1, Math.ceil(nMax / 12));
-    for (let k = 1; k <= nMax; k += passoX)
-      g += `<line x1="${X(k)}" y1="${mT}" x2="${X(k)}" y2="${mT + ih}" stroke="${cor.grade}"/><text x="${X(k)}" y="${mT + ih + 15}" fill="${cor.txt}" font-size="11" text-anchor="middle">${k}ª</text>`;
-    // programado
-    if (prog.length) {
-      g += `<polyline fill="none" stroke="${cor.prog}" stroke-width="2.5" stroke-dasharray="8 5" stroke-linejoin="round" points="${prog.map(p => X(p.k).toFixed(1) + ',' + Y(p.t).toFixed(1)).join(' ')}"/>`;
-      for (const p of prog) g += `<circle cx="${X(p.k).toFixed(1)}" cy="${Y(p.t).toFixed(1)}" r="2.5" fill="${cor.prog}"><title>${p.k}ª peça · programada para ${hhmm(p.t)}</title></circle>`;
+
+    // faixas: setup, intervalos, paradas
+    if (setup) {
+      const fimSetup = off(c.ciclos[setup - 1]);
+      g += `<rect x="${X(inicio)}" y="${mT}" width="${Math.max(0, X(fimSetup) - X(inicio))}" height="${ih}" fill="${cor.setup}"><title>Setup: ${setup} ciclo${setup > 1 ? 's' : ''} (não contam)</title></rect>`;
     }
-    // real
-    if (realT.length) {
-      g += `<polyline fill="none" stroke="${cor.real}" stroke-width="2.5" stroke-linejoin="round" points="${realT.map((t, i) => X(i + 1).toFixed(1) + ',' + Y(t).toFixed(1)).join(' ')}"/>`;
-      const r = realT.length > 80 ? 2.5 : realT.length > 30 ? 3.5 : 4.5;
-      realT.forEach((t, i) => {
-        const pl = prog[i] ? prog[i].t : null, atras = pl != null && t > pl + 1;
-        const dif = pl != null ? Math.round((t - pl) / 60) : null;
-        g += `<circle cx="${X(i + 1).toFixed(1)}" cy="${Y(t).toFixed(1)}" r="${r}" fill="${atras ? cor.nok : cor.ok}" stroke="#0c1a26" stroke-width="1">
-                <title>${i + 1}ª peça · ${e(real[i].s)} · saiu às ${e(String(real[i].h).slice(0, 8))}${pl != null ? ' · programada ' + hhmm(pl) + (dif ? ' (' + (dif > 0 ? '+' : '') + dif + ' min)' : ' (na hora)') : ''}</title></circle>`;
+    for (const i of (t.intervalos || [])) {
+      const a = off(i.hora_inicio), b = off(i.hora_fim);
+      if (b <= x0 || a >= x1) continue;
+      g += `<rect x="${X(a)}" y="${mT}" width="${Math.max(0, X(b) - X(a))}" height="${ih}" fill="${cor.intervalo}"><title>${e(i.nome)}: ${hhmm(a)}–${hhmm(b)}</title></rect>`;
+      g += `<text x="${(X(a) + X(b)) / 2}" y="${mT + 12}" fill="${cor.txt}" font-size="10" text-anchor="middle">${e(i.nome)}</text>`;
+    }
+    for (const p of (c.paradas || [])) {
+      const a = off(p.ini), b = p.fim ? off(p.fim) : agora;
+      if (b <= a) continue;
+      g += `<rect x="${X(a)}" y="${mT}" width="${Math.max(2, X(b) - X(a))}" height="${ih}" fill="${cor.parada}"><title>Linha parada ${hhmm(a)}–${p.fim ? hhmm(b) : 'agora'} (${fm((b - a) / 60)} min): ${e(p.motivo)}</title></rect>`;
+    }
+    // grade
+    const passoX = [900, 1800, 3600, 7200, 14400].find(p => (x1 - x0) / p <= 10) || 14400;
+    for (let v = Math.ceil(x0 / passoX) * passoX; v <= x1; v += passoX)
+      g += `<line x1="${X(v)}" y1="${mT}" x2="${X(v)}" y2="${mT + ih}" stroke="${cor.grade}"/><text x="${X(v)}" y="${mT + ih + 14}" fill="${cor.txt}" font-size="11" text-anchor="middle">${hhmm(v)}</text>`;
+    const passoY = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500].find(p => yMax / p <= 8) || 1000;
+    for (let v = 0; v <= yMax; v += passoY)
+      g += `<line x1="${mE}" y1="${Y(v)}" x2="${W - mD}" y2="${Y(v)}" stroke="${cor.grade}"/><text x="${mE - 6}" y="${Y(v) + 4}" fill="${cor.txt}" font-size="11" text-anchor="end">${v}</text>`;
+
+    // linhas em degrau
+    const degrau = pts => pts.map((p, i) => (i ? `H${X(p[0]).toFixed(1)} V${Y(p[1]).toFixed(1)}` : `M${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`)).join(' ');
+    g += `<path d="${degrau(progPts)}" fill="none" stroke="${cor.prog}" stroke-width="2.5" stroke-dasharray="8 5" stroke-linejoin="round"/>`;
+    if (realPts.length > 1) {
+      g += `<path d="${degrau(realPts)} H${X(Math.min(agora, x1)).toFixed(1)}" fill="none" stroke="${cor.real}" stroke-width="3" stroke-linejoin="round"/>`;
+      const r = feitas > 120 ? 2 : feitas > 40 ? 3 : 4;
+      real.forEach((x, i) => {
+        const pl = progEm(x.o), dif = (i + 1) - pl;
+        g += `<circle cx="${X(x.o).toFixed(1)}" cy="${Y(i + 1).toFixed(1)}" r="${r}" fill="${dif < 0 ? cor.nok : cor.ok}" stroke="#0c1a26" stroke-width="1"><title>${i + 1}ª peça · ${e(x.s)} · ${hhmm(x.o)} · programado até aqui: ${pl} (${dif >= 0 ? '+' : ''}${dif})${x.min ? ' · ' + fm(x.min) + ' min desde a anterior' : ''}</title></circle>`;
       });
+    }
+    // agora + atraso
+    if (agora >= x0 && agora <= x1) {
+      const pl = progEm(agora), dif = feitas - pl;
+      const taktPeca = (c.ind && c.ind.takt_peca_min) || (c.takt_min ? c.takt_min / fator : 0);
+      const difMin = taktPeca ? Math.abs(dif) * taktPeca : 0;
+      g += `<line x1="${X(agora)}" y1="${mT}" x2="${X(agora)}" y2="${mT + ih}" stroke="${cor.agora}" stroke-width="1.5" stroke-dasharray="3 3"/>`;
+      const txt = dif === 0 ? 'em dia' : `${dif > 0 ? 'adiantado +' : 'atrasado −'}${Math.abs(dif)} pç${difMin ? ' ≈ ' + fm(difMin) + ' min' : ''}`;
+      const ancora = X(agora) > mE + iw * 0.6 ? 'end' : 'start', dx = ancora === 'end' ? -6 : 6;
+      g += `<text x="${X(agora) + dx}" y="${mT + ih - 8}" fill="${dif < 0 ? '#ffd34d' : '#5cf0b0'}" font-size="13" font-weight="700" text-anchor="${ancora}">agora: ${feitas} de ${pl} · ${txt}</text>`;
     }
     // legenda
     g += `<g font-size="11" fill="${cor.txt}">
-            <line x1="${mE + 6}" y1="${mT + 8}" x2="${mE + 30}" y2="${mT + 8}" stroke="${cor.prog}" stroke-width="2.5" stroke-dasharray="8 5"/><text x="${mE + 35}" y="${mT + 12}">saída programada (takt${fator > 1 ? ' · ' + fator + ' pç/ciclo' : ''})</text>
-            <line x1="${mE + 230}" y1="${mT + 8}" x2="${mE + 254}" y2="${mT + 8}" stroke="${cor.real}" stroke-width="2.5"/><text x="${mE + 259}" y="${mT + 12}">saída real (bipagem)</text>
-            <circle cx="${mE + 400}" cy="${mT + 8}" r="4" fill="${cor.nok}"/><text x="${mE + 408}" y="${mT + 12}">saiu depois da hora</text>
+            <line x1="${mE + 4}" y1="${mT - 14}" x2="${mE + 26}" y2="${mT - 14}" stroke="${cor.prog}" stroke-width="2.5" stroke-dasharray="8 5"/><text x="${mE + 30}" y="${mT - 10}">programado (takt${fator > 1 ? ' · ' + fator + ' pç/ciclo' : ''}) · meta ${metaTotal}</text>
+            <line x1="${mE + 230}" y1="${mT - 14}" x2="${mE + 252}" y2="${mT - 14}" stroke="${cor.real}" stroke-width="3"/><text x="${mE + 256}" y="${mT - 10}">real (bipagem) · ${feitas}</text>
+            <rect x="${mE + 380}" y="${mT - 21}" width="14" height="12" fill="${cor.parada}"/><text x="${mE + 398}" y="${mT - 10}">linha parada</text>
+            <rect x="${mE + 480}" y="${mT - 21}" width="14" height="12" fill="${cor.intervalo}"/><text x="${mE + 498}" y="${mT - 10}">intervalo</text>
+            ${setup ? `<rect x="${mE + 560}" y="${mT - 21}" width="14" height="12" fill="${cor.setup}"/><text x="${mE + 578}" y="${mT - 10}">setup</text>` : ''}
           </g>
-          <text x="13" y="${mT + ih / 2}" fill="${cor.txt}" font-size="11" text-anchor="middle" transform="rotate(-90 13 ${mT + ih / 2})">horário de saída</text>
-          <text x="${mE + iw / 2}" y="${H - 6}" fill="${cor.txt}" font-size="11" text-anchor="middle">tempo de saída: 1ª, 2ª, 3ª… peça do dia</text>`;
+          <text x="12" y="${mT + ih / 2}" fill="${cor.txt}" font-size="11" text-anchor="middle" transform="rotate(-90 12 ${mT + ih / 2})">peças acumuladas</text>
+          <text x="${mE + iw / 2}" y="${H - 4}" fill="${cor.txt}" font-size="11" text-anchor="middle">horário</text>`;
     return svg(g);
   },
 

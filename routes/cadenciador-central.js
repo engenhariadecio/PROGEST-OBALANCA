@@ -276,7 +276,7 @@ async function dadosDeProducao(linhas) {
   if (!ordens.length) return d;
   const [pes, par, arq] = await Promise.all([
     pool.query(`SELECT ordem_id, serie, serie_num, ok, criado_em FROM cadc_pesagens WHERE ordem_id = ANY($1::int[]) ORDER BY id`, [ordens]),
-    pool.query(`SELECT celula_id, inicio, COALESCE(fim, NOW()) AS fim FROM cadc_paradas
+    pool.query(`SELECT celula_id, inicio, COALESCE(fim, NOW()) AS fim, motivo, (fim IS NULL) AS aberta FROM cadc_paradas
                  WHERE celula_id = ANY($1::int[]) AND COALESCE(fim, NOW()) > NOW() - INTERVAL '26 hours'`, [linhas.map(c => c.id)]),
     pool.query(`SELECT k.ordem_id, COUNT(*)::int AS n, COUNT(*) FILTER (WHERE k.atrasado)::int AS atr
                   FROM cadc_ciclos k JOIN cadc_celulas c ON c.id = k.celula_id
@@ -331,7 +331,10 @@ function analisarProducao(c, e, turno, d) {
   const offDe = t => { const x = new Date(t).getTime(); return x <= abertura ? 0 : Math.min(dur, (x - abertura) / 1000); };
 
   const intervalos = juntarFaixas((turno.intervalos || []).map(i => [offsetNoTurno(i.hora_inicio, turno), offsetNoTurno(i.hora_fim, turno)]));
-  const paradas = (d.par.get(c.id) || []).filter(x => new Date(x.fim).getTime() > abertura).map(x => [offDe(x.inicio), offDe(x.fim)]);
+  const paradasBrutas = (d.par.get(c.id) || []).filter(x => new Date(x.fim).getTime() > abertura);
+  const paradas = paradasBrutas.map(x => [offDe(x.inicio), offDe(x.fim)]);
+  // para o gráfico: paradas de hoje com horário e motivo
+  e.paradas = paradasBrutas.map(x => ({ ini: hms(x.inicio), fim: x.aberta ? null : hms(x.fim), motivo: x.motivo || '' }));
   const fora = juntarFaixas([...intervalos, ...paradas]);
 
   // a contagem de peças vale a partir de quando o admin ligou o modo (bipar / pesar) nesta célula
@@ -391,6 +394,9 @@ function analisarProducao(c, e, turno, d) {
     ciclos_fechados: feitos - antesDaContagem + arq.n, atrasados: atrasados + arq.atr, no_prazo: avalia ? Math.max(0, planejado - atrasados - arq.atr) : null,
     takt_min: e.takt_min, pecas_por_ciclo: fator, takt_peca_min: Math.round(e.takt_min / fator * 100) / 100,
     takt_real_min: boas.length && tRod > 0 ? Math.round(tRod / boas.length / 6) / 10 : null,
+    // atraso de ritmo (peças que deveriam ter saído e não saíram) x peças perdidas por parada de linha
+    atraso: avalia ? Math.max(0, planejado - boas.length) : null,
+    atraso_parada: Math.floor(Math.max(0, tProg - tRod) / taktSeg) * fator,
     tempo_programado_min: Math.round(tProg / 60), tempo_parado_min: Math.round((tProg - tRod) / 60), tempo_rodando_min: Math.round(tRod / 60),
     disponibilidade: pct(disp), performance: pct(perf)      // sem OEE/qualidade por enquanto: a inspeção é feita depois, pela qualidade
   };

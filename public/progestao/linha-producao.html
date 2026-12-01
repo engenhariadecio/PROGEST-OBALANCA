@@ -592,7 +592,7 @@ body.adm #tab-central{display:inline-block}
 <div class="cc-modal" id="cc-m-graf">
   <div class="cx larga">
     <div class="cc-ci-topo">
-      <h3>📈 Saída programada x real — <span id="cc-gr-nome"></span></h3>
+      <h3>📈 Produção programada x real — <span id="cc-gr-nome"></span></h3>
       <a class="btn-sm btn-blue" href="/painel" target="_blank" style="text-decoration:none">📺 Abrir painel</a>
       <button class="btn-sm btn-ghost" onclick="cadcFechaModal('cc-m-graf')">Fechar</button>
     </div>
@@ -794,7 +794,7 @@ function exportarCSV() {
   await carregarHistorico();
 })();
 </script>
-<script src="/js/cadc.js?v=9"></script>
+<script src="/js/cadc.js?v=10"></script>
 <script>
 /* ═══════════ Cadenciador central — painel do administrador ═══════════ */
 const CC = '/cadenciador-central';
@@ -910,7 +910,7 @@ function cadcDesenharCelulas() {
           <span id="cc-pr-rot-${c.id}">Próximo ciclo</span><b id="cc-pr-${c.id}">--:--</b>
           <div class="cc-pbar"><i id="cc-pb-${c.id}"></i></div>
         </div>
-        <div>Meta do dia<b id="cc-meta-${c.id}">—</b><small>Deveria estar no ciclo <span id="cc-ci-${c.id}">—</span></small></div>
+        <div>Meta do dia<b id="cc-meta-${c.id}">—</b><small>Deveria estar na peça <span id="cc-ci-${c.id}">—</span></small></div>
         <div>Peças feitas<b id="cc-fe-${c.id}">—</b><small id="cc-ok-${c.id}">parado ${Cadc.curto(c.tempo_parado_seg)}</small></div>
       </div>
 
@@ -924,7 +924,7 @@ function cadcDesenharCelulas() {
           </select></label>
         <button class="btn-sm btn-ghost" onclick="cadcPesoProduto(${c.produto ? c.produto.id : 0})" title="Peso padrão e tolerância deste produto" ${c.produto ? '' : 'disabled'}>⚖️ Peso do produto</button>
         <button class="btn-sm btn-blue" onclick="cadcPesagens(${c.id})" title="Ver todas as pesagens: série, peso e hora">📋 Pesagens</button>
-        <button class="btn-sm btn-blue" onclick="cadcGrafico(${c.id})" title="Gráfico de linha: tempo de saída de cada produto (pela bipagem/balança) contra o takt, ao longo do dia">📈 Gráfico takt x saída</button>
+        <button class="btn-sm btn-blue" onclick="cadcGrafico(${c.id})" title="Gráfico de linha: tempo de saída de cada produto (pela bipagem/balança) contra o takt, ao longo do dia">📈 Programado x real</button>
       </div>
 
       <div class="cc-campos">
@@ -1009,7 +1009,8 @@ function cadcVivo() {
       card.classList.toggle('fora', !c.pausada && (s.fase === 'fora' || s.fase === 'encerrado' || s.fase === 'sem-config'));
       card.classList.toggle('alerta', alerta);
       card.classList.toggle('fim', !c.pausada && (s.fase === 'fora' || s.fase === 'encerrado'));
-      { const stp = s.setup || 0; document.getElementById('cc-ci-' + c.id).textContent = s.total ? `${s.emSetup ? 0 : Math.max(0, s.ciclo - stp)} / ${Math.max(0, s.total - stp)}` + (s.emSetup ? ` (setup ${s.ciclo}/${stp})` : '') : '—'; }
+      { const stp = s.setup || 0, Ii = c.ind || null, fat = Ii ? Ii.pecas_por_ciclo || 1 : 1;
+        document.getElementById('cc-ci-' + c.id).textContent = s.total ? `${Ii ? Ii.planejado : (s.emSetup ? 0 : Math.max(0, s.feitos - stp) * fat)} / ${Math.max(0, s.total - stp) * fat}` + (s.emSetup ? ` (setup ${s.ciclo}/${stp})` : '') : '—'; }
       document.getElementById('cc-pr-rot-' + c.id).textContent = rot;
       const pr = document.getElementById('cc-pr-' + c.id);
       pr.textContent = val; pr.classList.toggle('longo', val.length > 5);
@@ -1025,7 +1026,7 @@ function cadcVivo() {
       else if (s.fase === 'rodando' || s.fase === 'intervalo') {
         if (!conta) sit = 'ok';
         else if (I.realizado >= I.planejado) { sit = 'ok'; txt = I.realizado > I.planejado ? `adiantado +${I.realizado - I.planejado}` : 'em dia'; }
-        else { sit = 'atraso'; txt = `atrasado −${I.planejado - I.realizado} (deveria ter ${I.planejado})`; }
+        else { sit = 'atraso'; txt = `atrasado −${I.planejado - I.realizado} (deveria ter ${I.planejado})` + (I.atraso_parada ? ` · por parada ${I.atraso_parada}` : ''); }
       }
       okEl.textContent = txt;
       card.classList.toggle('sit-ok', sit === 'ok'); card.classList.toggle('sit-atraso', sit === 'atraso'); card.classList.toggle('sit-parada', sit === 'parada');
@@ -1080,9 +1081,10 @@ function cadcGraficoRender() {
   document.getElementById('cc-gr-res').innerHTML =
     `<span class="badge blue">Takt planejado ${fm(c.takt_min)} min${I.pecas_por_ciclo > 1 ? ' · ' + I.pecas_por_ciclo + ' pç/ciclo = ' + fm(tp) + ' min/pç' : ''}</span>
      <span class="badge ${I.takt_real_min != null && I.takt_real_min > tp * 1.05 ? 'red' : 'green'}">Takt real ${fm(I.takt_real_min)} min/pç</span>
-     <span class="badge green">${sd.length - acima} dentro do takt</span>
-     <span class="badge red">${acima} acima do takt</span>
-     <span style="color:var(--text2);font-size:12px">Linha amarela = hora em que cada peça deveria sair (takt e fator de ciclo); linha azul = hora em que saiu (bipagem).</span>`;
+     <span class="badge green">feitas ${I.realizado != null ? I.realizado : sd.length} de ${I.planejado != null ? I.planejado : '—'} programadas</span>
+     <span class="badge ${I.atraso ? 'red' : 'green'}">atrasadas ${I.atraso != null ? I.atraso : '—'}</span>
+     <span class="badge ${I.atraso_parada ? 'red' : 'green'}">por parada ${I.atraso_parada != null ? I.atraso_parada : '—'}</span>
+     <span style="color:var(--text2);font-size:12px">Distância vertical entre as linhas = atraso em peças; horizontal = atraso em tempo. Faixas vermelhas = linha parada (passe o mouse para ver o motivo); cinza = intervalo; amarela = setup.</span>`;
   document.getElementById('cc-gr-corpo').innerHTML = Cadc.graficoSaidas(sd, c, { largura: 1000, altura: 380 });
 }
 
