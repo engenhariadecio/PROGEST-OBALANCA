@@ -1009,7 +1009,7 @@ function cadcVivo() {
       card.classList.toggle('fora', !c.pausada && (s.fase === 'fora' || s.fase === 'encerrado' || s.fase === 'sem-config'));
       card.classList.toggle('alerta', alerta);
       card.classList.toggle('fim', !c.pausada && (s.fase === 'fora' || s.fase === 'encerrado'));
-      document.getElementById('cc-ci-' + c.id).textContent = s.total ? `${s.ciclo} / ${s.total}` : '—';
+      { const stp = s.setup || 0; document.getElementById('cc-ci-' + c.id).textContent = s.total ? `${s.emSetup ? 0 : Math.max(0, s.ciclo - stp)} / ${Math.max(0, s.total - stp)}` + (s.emSetup ? ` (setup ${s.ciclo}/${stp})` : '') : '—'; }
       document.getElementById('cc-pr-rot-' + c.id).textContent = rot;
       const pr = document.getElementById('cc-pr-' + c.id);
       pr.textContent = val; pr.classList.toggle('longo', val.length > 5);

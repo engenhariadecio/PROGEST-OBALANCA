@@ -821,8 +821,10 @@ function tique() {
   const s = Cadc.situacao(CEL, agora);
   const caixa = $('pProx');
   caixa.classList.remove('pausa', 'alerta', 'apagado');
-  $('pTotal').textContent = s.total;
-  $('pCiclo').textContent = s.ciclo;
+  // "Deveria estar no ciclo" só conta os ciclos de produção: durante o setup fica em zero
+  const stp = s.setup || 0;
+  $('pTotal').textContent = Math.max(0, s.total - stp);
+  $('pCiclo').textContent = s.emSetup ? '0' : Math.max(0, s.ciclo - stp);
   // Meta do dia, peças feitas e a cor de fundo (verde em dia · amarelo atrasado · vermelho linha parada)
   const I = CEL.ind || null, conta = !!(I && I.balanca);
   const meta = I ? I.meta : (CEL.ordem && CEL.ordem.meta > 0 ? Math.round(CEL.ordem.meta) : s.total);

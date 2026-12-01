@@ -212,7 +212,8 @@ function proximoTxt(c, s) {
     return `<div class="r">Linha pausada</div><div class="v aten">${Cadc.curto(pz.restante != null ? pz.restante : pz.decorrido)}</div><div class="s">${esc(c.pausa_motivo || 'pausa')}${pz.restante != null ? ' · volta em' : ''}</div>`;
   }
   if (!s.proximo || s.fase === 'encerrado' || s.fase === 'fora') return `<div class="r">Ciclo</div><div class="v">FIM</div><div class="s">${s.total} ciclos</div>`;
-  return `<div class="r">${esc(s.proximo.rot)}</div><div class="v ${s.fase === 'rodando' && s.proximo.rot === 'Próximo ciclo' && s.proximo.restante <= 30 ? 'aten' : ''}">${Cadc.curto(s.proximo.restante)}</div><div class="s">ciclo ${s.ciclo} de ${s.total}</div>`;
+  const stp = s.setup || 0;
+  return `<div class="r">${esc(s.proximo.rot)}</div><div class="v ${s.fase === 'rodando' && s.proximo.rot === 'Próximo ciclo' && s.proximo.restante <= 30 ? 'aten' : ''}">${Cadc.curto(s.proximo.restante)}</div><div class="s">${s.emSetup ? `setup ${s.ciclo} de ${stp}` : `ciclo ${Math.max(0, s.ciclo - stp)} de ${Math.max(0, s.total - stp)}`}</div>`;
 }
 
 $('cTela').onclick = () => { const el = document.documentElement; if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen().catch(() => {}); };
